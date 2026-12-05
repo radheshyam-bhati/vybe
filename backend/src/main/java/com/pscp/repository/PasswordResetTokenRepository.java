@@ -9,6 +9,8 @@ import java.util.UUID;
 
 @Repository
 public interface PasswordResetTokenRepository extends JpaRepository<PasswordResetToken, UUID> {
-    Optional<PasswordResetToken> findByToken(String tokenHash);
-    void deleteByUserId(UUID userId);
+
+    Optional<PasswordResetToken> findByTokenHash(String tokenHash);
+
+    void deleteExpiredTokens();
 }
