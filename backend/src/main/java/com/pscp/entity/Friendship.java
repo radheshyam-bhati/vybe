@@ -1,43 +1,45 @@
 package com.pscp.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UuidGenerator;
+
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "friendships")
+@Table(name = "friendships", indexes = {
+    @Index(name = "idx_friendship_user1", columnList = "user1_id"),
+    @Index(name = "idx_friendship_user2", columnList = "user2_id"),
+    @Index(name = "idx_friendship_unique", columnList = "user1_id,user2_id", unique = true)
+})
 public class Friendship {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
+    @UuidGenerator
+    @Column(name = "id", updatable = false, nullable = false)
     private UUID id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false)
-    private User user;
+    @Column(name = "user1_id", nullable = false)
+    private UUID user1Id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "friend_id", nullable = false)
-    private User friend;
+    @Column(name = "user2_id", nullable = false)
+    private UUID user2Id;
 
-    @Column(length = 50)
-    private String nickname;
-
-    @Column(nullable = false, updatable = false)
+    @CreationTimestamp
+    @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
-    @PrePersist
-    protected void onCreate() {
-        createdAt = Instant.now();
-    }
-
+    // Getters and setters
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
-    public User getUser() { return user; }
-    public void setUser(User user) { this.user = user; }
-    public User getFriend() { return friend; }
-    public void setFriend(User friend) { this.friend = friend; }
-    public String getNickname() { return nickname; }
-    public void setNickname(String nickname) { this.nickname = nickname; }
+
+    public UUID getUser1Id() { return user1Id; }
+    public void setUser1Id(UUID user1Id) { this.user1Id = user1Id; }
+
+    public UUID getUser2Id() { return user2Id; }
+    public void setUser2Id(UUID user2Id) { this.user2Id = user2Id; }
+
     public Instant getCreatedAt() { return createdAt; }
+    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
 }
