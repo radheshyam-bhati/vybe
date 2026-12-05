@@ -10,7 +10,12 @@ import java.util.UUID;
 
 @Repository
 public interface PushSubscriptionRepository extends JpaRepository<PushSubscription, UUID> {
+
     List<PushSubscription> findByUserId(UUID userId);
+
     Optional<PushSubscription> findByEndpoint(String endpoint);
+
+    void deleteByUserId(UUID userId);
+
     void deleteByEndpoint(String endpoint);
 }
