@@ -1,0 +1,6 @@
+# Default test configuration.
+# When SPRING_PROFILES_ACTIVE is not set, tests run with the 'test' profile (H2).
+# CI can override this to 'test-pg' for PostgreSQL testing via environment variable.
+spring:
+  profiles:
+    active: test

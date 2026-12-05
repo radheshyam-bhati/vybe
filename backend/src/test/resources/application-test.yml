@@ -1,0 +1,83 @@
+spring:
+  flyway:
+    enabled: false
+  datasource:
+    url: jdbc:h2:mem:vybe-test;DB_CLOSE_DELAY=-1;MODE=PostgreSQL
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.H2Dialect
+    open-in-view: false
+
+  jackson:
+    default-property-inclusion: non_null
+
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
+
+vybe:
+  security:
+    strict-api-auth: false
+  rate-limit:
+    max-requests: 100000
+    window-seconds: 60
+    auth-max-requests: 100000
+    auth-window-seconds: 60
+  csp:
+    script-src: "'self' 'nonce-{nonce}'"
+    style-src: "'self' 'unsafe-inline'"
+  cors:
+    allowed-origins: http://localhost:8080,http://localhost:3000
+    allowed-methods: GET,POST,PUT,PATCH,DELETE,OPTIONS
+    allowed-headers: Accept,Content-Type,Authorization,X-CSRF-TOKEN,X-Requested-With,Origin,Cache-Control
+    exposed-headers: Content-Disposition,X-CSRF-TOKEN,X-Request-Id,X-Trace-Id
+    allow-credentials: true
+    max-age-seconds: 600
+
+  websocket:
+    rate-limit:
+      upgrade:
+        max-attempts: 10
+        window: 15s
+        redis-ttl: 30s
+      message:
+        chat-per-second: 100
+        typing-per-second: 50
+        presence-per-second: 50
+        read-receipt-per-second: 50
+        ice-candidate-per-second: 50
+        sdp-offer-per-second: 50
+        sdp-answer-per-second: 50
+        ping-per-second: 10
+        signaling-per-second: 50
+    block:
+      threshold1: 10
+      duration1: 5m
+      threshold2: 20
+      duration2: 15m
+      threshold3: 30
+      duration3: 30m
+      threshold4: 40
+      duration4: 1h
+      threshold5: 50
+      duration5: 24h
+    connection:
+      max-per-user: 10
+      max-per-ip: 50
+      max-per-device: 5
+    origin:
+      allowed-origins: http://localhost:8080,http://localhost:3000
+
+logging:
+  level:
+    com.vybe: DEBUG
+    org.springframework: WARN
