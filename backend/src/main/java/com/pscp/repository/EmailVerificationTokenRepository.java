@@ -9,6 +9,8 @@ import java.util.UUID;
 
 @Repository
 public interface EmailVerificationTokenRepository extends JpaRepository<EmailVerificationToken, UUID> {
-    Optional<EmailVerificationToken> findByToken(String tokenHash);
-    void deleteByUserId(UUID userId);
+
+    Optional<EmailVerificationToken> findByTokenHash(String tokenHash);
+
+    void deleteExpiredTokens();
 }
