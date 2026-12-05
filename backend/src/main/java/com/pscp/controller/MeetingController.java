@@ -1,0 +1,203 @@
+package com.pscp.controller;
+
+import com.pscp.dto.CreateMeetingRequest;
+import com.pscp.dto.MeetingDto;
+import com.pscp.entity.Meeting;
+import com.pscp.entity.User;
+import com.pscp.repository.ConversationMemberRepository;
+import com.pscp.repository.MeetingRepository;
+import com.pscp.service.MediaTokenService;
+import com.pscp.service.UserSessionExtractor;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.Instant;
+import java.util.*;
+
+@RestController
+@RequestMapping("/api/meetings")
+public class MeetingController {
+
+    private final MeetingRepository meetingRepository;
+    private final ConversationMemberRepository memberRepository;
+    private final UserSessionExtractor sessionExtractor;
+    private final MediaTokenService mediaTokenService;
+
+    public MeetingController(MeetingRepository meetingRepository,
+                             ConversationMemberRepository memberRepository,
+                             UserSessionExtractor sessionExtractor,
+                             MediaTokenService mediaTokenService) {
+        this.meetingRepository = meetingRepository;
+        this.memberRepository = memberRepository;
+        this.sessionExtractor = sessionExtractor;
+        this.mediaTokenService = mediaTokenService;
+    }
+
+    /**
+     * Mint a media access token for a meeting room. The room name is supplied
+     * by the client (scoped as {@code meeting-<uuid>}); only authenticated
+     * users may obtain a token.
+     */
+    @PostMapping("/room-token")
+    public ResponseEntity<?> roomToken(@RequestBody Map<String, String> body, HttpServletRequest request) {
+        var userOpt = sessionExtractor.extractUser(request);
+        if (userOpt.isEmpty()) {
+            return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
+        }
+
+        String room = body.get("room");
+        if (room == null || room.isBlank() || !room.startsWith("meeting-")) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Invalid room."));
+        }
+        User user = userOpt.get();
+
+        // Only the meeting creator or a member of the meeting's conversation may
+        // join its media room — otherwise any authenticated user could mint a
+        // token for an arbitrary meeting-* room and intrude on a meeting.
+        // (Authorization runs before the media-config check so unauthenticated
+        //  or unauthorized callers can't probe whether media is configured.)
+        UUID meetingId;
+        try {
+            meetingId = UUID.fromString(room.substring("meeting-".length()));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Invalid room."));
+        }
+        var meetingOpt = meetingRepository.findById(meetingId);
+        if (meetingOpt.isEmpty()) {
+            return ResponseEntity.status(403).body(Map.of("success", false, "message", "Meeting not found."));
+        }
+        Meeting meeting = meetingOpt.get();
+        boolean isCreator = meeting.getCreatorId().equals(user.getId());
+        boolean isMember = meeting.getConversationId() != null
+                && memberRepository.findByConversationIdAndUserId(meeting.getConversationId(), user.getId()).isPresent();
+        if (!isCreator && !isMember) {
+            return ResponseEntity.status(403).body(Map.of("success", false, "message", "Not part of this meeting."));
+        }
+        if (!mediaTokenService.isConfigured()) {
+            return ResponseEntity.status(503).body(Map.of(
+                    "success", false, "message", "Real-time media is not configured on this server."));
+        }
+        String token = mediaTokenService.mintToken(
+                room, user.getId().toString(), user.getDisplayName(), 3600, true, true, true);
+        if (token == null) {
+            return ResponseEntity.status(500).body(Map.of("success", false, "message", "Failed to mint media token."));
+        }
+
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "data", Map.of("url", mediaTokenService.getUrl(), "token", token, "room", room)
+        ));
+    }
+
+    @PostMapping
+    public ResponseEntity<?> createMeeting(@RequestBody CreateMeetingRequest body,
+                                            HttpServletRequest request) {
+        var userOpt = sessionExtractor.extractUser(request);
+        if (userOpt.isEmpty()) {
+            return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
+        }
+
+        if (body.getTitle() == null || body.getTitle().isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Title is required."));
+        }
+        if (body.getStartTime() == null) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Start time is required."));
+        }
+
+        User user = userOpt.get();
+        String joinToken = UUID.randomUUID().toString().replace("-", "");
+
+        Meeting meeting = new Meeting();
+        meeting.setCreatorId(user.getId());
+        meeting.setTitle(body.getTitle());
+        meeting.setStartTime(body.getStartTime());
+        meeting.setJoinUrl("/meeting/" + joinToken);
+        meeting.setStatus("SCHEDULED");
+        meeting.setConversationId(body.getConversationId());
+
+        meeting = meetingRepository.save(meeting);
+
+        return ResponseEntity.ok(Map.of("success", true, "data", toDto(meeting)));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<?> getMeeting(@PathVariable UUID id, HttpServletRequest request) {
+        var userOpt = sessionExtractor.extractUser(request);
+        if (userOpt.isEmpty()) {
+            return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
+        }
+
+        var opt = meetingRepository.findById(id);
+        if (opt.isEmpty()) {
+            return ResponseEntity.status(404).body(Map.of("success", false, "message", "Meeting not found."));
+        }
+
+        return ResponseEntity.ok(Map.of("success", true, "data", toDto(opt.get())));
+    }
+
+    @GetMapping
+    public ResponseEntity<?> listMeetings(HttpServletRequest request) {
+        var userOpt = sessionExtractor.extractUser(request);
+        if (userOpt.isEmpty()) {
+            return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
+        }
+
+        List<Meeting> meetings = meetingRepository.findByCreatorIdOrderByStartTimeDesc(userOpt.get().getId());
+        List<MeetingDto> dtos = meetings.stream().map(this::toDto).toList();
+
+        return ResponseEntity.ok(Map.of("success", true, "data", dtos));
+    }
+
+    @PatchMapping("/{id}/status")
+    public ResponseEntity<?> updateStatus(@PathVariable UUID id,
+                                           @RequestBody Map<String, String> body,
+                                           HttpServletRequest request) {
+        var userOpt = sessionExtractor.extractUser(request);
+        if (userOpt.isEmpty()) {
+            return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
+        }
+
+        var opt = meetingRepository.findById(id);
+        if (opt.isEmpty()) {
+            return ResponseEntity.status(404).body(Map.of("success", false, "message", "Meeting not found."));
+        }
+
+        Meeting meeting = opt.get();
+        if (!meeting.getCreatorId().equals(userOpt.get().getId())) {
+            return ResponseEntity.status(403).body(Map.of("success", false, "message", "Only the creator can change meeting status."));
+        }
+
+        String newStatus = body.get("status");
+        if (newStatus == null || newStatus.isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Status is required."));
+        }
+
+        List<String> validStatuses = List.of("SCHEDULED", "ACTIVE", "ENDED", "CANCELLED");
+        if (!validStatuses.contains(newStatus)) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Invalid status."));
+        }
+
+        meeting.setStatus(newStatus);
+        if ("ENDED".equals(newStatus) || "CANCELLED".equals(newStatus)) {
+            meeting.setEndTime(Instant.now());
+        }
+        meeting = meetingRepository.save(meeting);
+
+        return ResponseEntity.ok(Map.of("success", true, "data", toDto(meeting)));
+    }
+
+    private MeetingDto toDto(Meeting meeting) {
+        MeetingDto dto = new MeetingDto();
+        dto.setId(meeting.getId());
+        dto.setCreatorId(meeting.getCreatorId());
+        dto.setTitle(meeting.getTitle());
+        dto.setStartTime(meeting.getStartTime());
+        dto.setEndTime(meeting.getEndTime());
+        dto.setJoinUrl(meeting.getJoinUrl());
+        dto.setStatus(meeting.getStatus());
+        dto.setConversationId(meeting.getConversationId());
+        dto.setCreatedAt(meeting.getCreatedAt());
+        return dto;
+    }
+}
