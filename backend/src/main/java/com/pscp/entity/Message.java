@@ -1,77 +1,80 @@
 package com.pscp.entity;
 
 import jakarta.persistence.*;
+import jakarta.validation.constraints.Size;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.annotations.UuidGenerator;
+
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "messages")
+@Table(name = "messages", indexes = {
+    @Index(name = "idx_messages_conv", columnList = "conversation_id"),
+    @Index(name = "idx_messages_sender", columnList = "sender_id"),
+    @Index(name = "idx_messages_thread", columnList = "thread_root_id"),
+    @Index(name = "idx_messages_parent", columnList = "parent_message_id")
+})
 public class Message {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
+    @UuidGenerator
+    @Column(name = "id", updatable = false, nullable = false)
     private UUID id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "conversation_id", nullable = false)
-    private Conversation conversation;
+    @Column(name = "conversation_id", nullable = false)
+    private UUID conversationId;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "sender_id", nullable = false)
-    private User sender;
+    @Column(name = "sender_id", nullable = false)
+    private UUID senderId;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "reply_to_message_id")
-    private Message replyToMessage;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "thread_root_message_id")
-    private Message threadRootMessage;
-
-    @Column(nullable = false)
+    @Column(name = "encrypted_payload", nullable = false, columnDefinition = "BYTEA")
     private byte[] encryptedPayload;
 
-    private byte[] encryptedKey;
+    @Size(max = 20)
+    @Column(name = "message_type", nullable = false)
+    private String messageType = "TEXT";
 
-    @Column(nullable = false, length = 30)
-    private String messageType = "text";
+    @Column(name = "parent_message_id")
+    private UUID parentMessageId;
 
-    @Column(length = 30)
-    private String messageSubtype;
+    @Column(name = "thread_root_id")
+    private UUID threadRootId;
 
-    @Column(nullable = false, updatable = false)
+    @CreationTimestamp
+    @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
-    private Instant editedAt;
+    @UpdateTimestamp
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
 
-    private Instant deletedAt;
-
-    @PrePersist
-    protected void onCreate() {
-        createdAt = Instant.now();
-    }
-
+    // Getters and setters
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
-    public Conversation getConversation() { return conversation; }
-    public void setConversation(Conversation conversation) { this.conversation = conversation; }
-    public User getSender() { return sender; }
-    public void setSender(User sender) { this.sender = sender; }
-    public Message getReplyToMessage() { return replyToMessage; }
-    public void setReplyToMessage(Message replyToMessage) { this.replyToMessage = replyToMessage; }
-    public Message getThreadRootMessage() { return threadRootMessage; }
-    public void setThreadRootMessage(Message threadRootMessage) { this.threadRootMessage = threadRootMessage; }
+
+    public UUID getConversationId() { return conversationId; }
+    public void setConversationId(UUID conversationId) { this.conversationId = conversationId; }
+
+    public UUID getSenderId() { return senderId; }
+    public void setSenderId(UUID senderId) { this.senderId = senderId; }
+
     public byte[] getEncryptedPayload() { return encryptedPayload; }
     public void setEncryptedPayload(byte[] encryptedPayload) { this.encryptedPayload = encryptedPayload; }
-    public byte[] getEncryptedKey() { return encryptedKey; }
-    public void setEncryptedKey(byte[] encryptedKey) { this.encryptedKey = encryptedKey; }
+
     public String getMessageType() { return messageType; }
     public void setMessageType(String messageType) { this.messageType = messageType; }
-    public String getMessageSubtype() { return messageSubtype; }
-    public void setMessageSubtype(String messageSubtype) { this.messageSubtype = messageSubtype; }
+
+    public UUID getParentMessageId() { return parentMessageId; }
+    public void setParentMessageId(UUID parentMessageId) { this.parentMessageId = parentMessageId; }
+
+    public UUID getThreadRootId() { return threadRootId; }
+    public void setThreadRootId(UUID threadRootId) { this.threadRootId = threadRootId; }
+
     public Instant getCreatedAt() { return createdAt; }
-    public Instant getEditedAt() { return editedAt; }
-    public void setEditedAt(Instant editedAt) { this.editedAt = editedAt; }
-    public Instant getDeletedAt() { return deletedAt; }
-    public void setDeletedAt(Instant deletedAt) { this.deletedAt = deletedAt; }
+    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
+
+    public Instant getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
 }
