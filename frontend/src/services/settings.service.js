@@ -1,0 +1,27 @@
+import { apiGet, apiPost, apiPut, apiDelete } from './api.js';
+
+export const settingsService = {
+  me: () => apiGet('/api/users/me'),
+  updateProfile: (payload) => apiPut('/api/users/me', payload),
+  uploadAvatar: (file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return apiPost('/api/users/me/avatar', null, { formData });
+  },
+  changePassword: (currentPassword, newPassword) =>
+    apiPut('/api/users/me/password', { currentPassword, newPassword }),
+
+  getSettings: () => apiGet('/api/users/me/settings'),
+  updateSettings: (payload) => apiPut('/api/users/me/settings', payload),
+
+  mfaStatus: () => apiGet('/api/auth/mfa/status'),
+  mfaSetup: () => apiPost('/api/auth/mfa/setup', {}),
+  mfaEnable: (code) => apiPost('/api/auth/mfa/enable', { code }),
+  mfaDisable: (code) => apiPost('/api/auth/mfa/disable', { code }),
+  mfaBackupCodes: (code) => apiPost('/api/auth/mfa/backup-codes', { code }),
+
+  devices: () => apiGet('/api/devices'),
+  removeDevice: (id) => apiDelete(`/api/devices/${id}`)
+};
+
+export default settingsService;

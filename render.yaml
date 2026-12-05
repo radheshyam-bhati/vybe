@@ -1,0 +1,98 @@
+# Render Deployment Configuration for Vybe Backend
+# https://render.com/docs/deploy-spring-boot
+#
+# The app is deployed from the multi-stage backend/Dockerfile, which:
+#   Stage 0 (node:22)     — builds the React frontend (frontend/dist)
+#   Stage 1 (maven:3.9)   — packages the Spring Boot JAR with the bundled UI
+#   Stage 2 (temurin:21)  — runs the JAR as a non-root user
+# Deploying via Docker (instead of the native Java build env) guarantees the
+# Node.js frontend build step runs with the exact toolchain the repo pins.
+
+services:
+  - type: web
+    name: vybe-backend
+    env: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      # NOTE: do not set PORT here — Render injects it for web services, and
+      # the app binds server.port=${PORT:8080} accordingly (see Dockerfile
+      # healthcheck, which is PORT-aware).
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: DATABASE_URL
+        fromDatabase:
+          name: vybe-db
+          property: connectionString
+      - key: DATABASE_USERNAME
+        fromDatabase:
+          name: vybe-db
+          property: user
+      - key: DATABASE_PASSWORD
+        fromDatabase:
+          name: vybe-db
+          property: password
+      - key: CORS_ORIGINS
+        value: https://calling-system.cv
+      - key: RATE_LIMIT_MAX
+        value: "200"
+      - key: RATE_LIMIT_WINDOW
+        value: "60"
+      - key: FILE_STORAGE_PATH
+        value: /data/uploads
+      # TURN Server (Metered.ca free tier: 500MB/month)
+      # Sign up at https://metered.ca to get credentials
+      - key: TURN_URL
+        value: "turn:turn.metered.ca:3478?transport=udp"
+      - key: TURN_USERNAME
+        sync: false
+      - key: TURN_CREDENTIAL
+        sync: false
+      # Internal real-time media engine (voice/video calls & meetings).
+      # Point these at your media server URL and API credentials. The identity
+      # of the media layer is never exposed to end users.
+      - key: LIVEKIT_URL
+        value: ""
+      - key: LIVEKIT_API_KEY
+        sync: false
+      - key: LIVEKIT_API_SECRET
+        sync: false
+      # VAPID keys for Web Push notifications
+      # Generate with: openssl rand -base64 32
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        value: "mailto:admin@calling-system.cv"
+      # Google OAuth (Sign in with Google). Must match the OAuth 2.0 Client ID
+      # used by the frontend (frontend/src/config.js).
+      #
+      # `sync: false` declares these as service environment variables WITHOUT
+      # committing their values: set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET
+      # once from the Render dashboard (Dashboard -> this service -> Environment),
+      # and redeploys will never overwrite them. The client SECRET is only used
+      # by the optional server-side redirect flow (/login/oauth2/code/google);
+      # the ID-token exchange (POST /api/auth/google) validates with the ID alone.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      # Rate limiting
+      - key: RATE_LIMIT_MAX
+        value: "200"
+      - key: RATE_LIMIT_WINDOW
+        value: "60"
+      # File storage
+      - key: FILE_STORAGE_PATH
+        value: /data/uploads
+
+databases:
+  - name: vybe-db
+    plan: free
+    databaseName: vybe
+    ipAllowList:
+      - source: 0.0.0.0/0
+        description: everywhere

@@ -1,0 +1,135 @@
+services:
+  caddy:
+    image: caddy:alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+      - ./backend/uploads:/uploads
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      - DOMAIN=${DOMAIN:-localhost}
+
+  app:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE:-prod}
+      - DATABASE_URL=jdbc:postgresql://db:5432/${DB_NAME:-vybe}
+      - DATABASE_USERNAME=${DB_USER:-vybe}
+      - DATABASE_PASSWORD=${DB_PASS}
+      - REDIS_HOST=${REDIS_HOST:-redis}
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
+      - APP_BASE_URL=https://${DOMAIN:-localhost}
+      - JWT_SECRET=${JWT_SECRET}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
+      - VAPID_PUBLIC_KEY=${VAPID_PUBLIC_KEY:-}
+      - VAPID_PRIVATE_KEY=${VAPID_PRIVATE_KEY:-}
+      - EMAIL_HOST=${EMAIL_HOST:-mailhog}
+      - EMAIL_PORT=${EMAIL_PORT:-1025}
+      - FILE_STORAGE_PATH=/data/uploads
+      - VYBE_ADMIN_PASSWORD=${VYBE_ADMIN_PASSWORD:-admin123}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - LIVEKIT_URL=${LIVEKIT_URL:-http://media:7880}
+      - LIVEKIT_API_KEY=${LIVEKIT_API_KEY:-devkey}
+      - LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET:-devsecret}
+      - CSP_SCRIPT_SRC=${CSP_SCRIPT_SRC:-'self' https://cdn.tailwindcss.com https://unpkg.com https://cdn.jsdelivr.net 'nonce-{nonce}'}
+      - CORS_ORIGINS=${CORS_ORIGINS:-https://${DOMAIN:-localhost}}
+    volumes:
+      - uploads_data:/data/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=${DB_NAME:-vybe}
+      - POSTGRES_USER=${DB_USER:-vybe}
+      - POSTGRES_PASSWORD=${DB_PASS}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-vybe} -d ${DB_NAME:-vybe}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-}
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  # Internal real-time media engine (powers voice/video calls & meetings).
+  # Never exposed in the UI — the backend mints short-lived access tokens.
+  media:
+    image: livekit/livekit-server:v1.7.2
+    restart: unless-stopped
+    command:
+      - --config
+      - /etc/livekit.yaml
+      - --node-ip=${LIVEKIT_NODE_IP:-}
+    ports:
+      - "${MEDIA_HTTP_PORT:-7880}:7880"
+      - "${MEDIA_TCP_PORT:-7881}:7881"
+      - "${MEDIA_UDP_RANGE:-50000-50200}:50000-50200/udp"
+    volumes:
+      - ./deploy/livekit.yaml:/etc/livekit.yaml:ro
+    environment:
+      - LIVEKIT_API_KEY=${LIVEKIT_API_KEY:-devkey}
+      - LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET:-devsecret}
+      - REDIS_HOST=${REDIS_HOST:-redis}
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
+    depends_on:
+      redis:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:7880/"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  mailhog:
+    image: mailhog/mailhog:latest
+    restart: unless-stopped
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+    profiles:
+      - dev
+
+volumes:
+  pgdata:
+  redis_data:
+  uploads_data:
+  caddy_data:
+  caddy_config:

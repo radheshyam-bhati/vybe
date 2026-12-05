@@ -1,0 +1,44 @@
+# Internal real-time media engine configuration.
+# This server is the media layer that powers Vybe voice/video calls and
+# meetings. It is private infrastructure: its identity is never exposed in the
+# app UI, branding, or client assets — the backend mints short-lived access
+# tokens and the browser only ever talks to it through those tokens.
+#
+# All secrets come from environment variables (see docker-compose.yml).
+# Generate values with: openssl rand -base64 32
+
+port: 7880
+bind_addresses:
+  - ""
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 50200
+  use_external_ip: false
+  # Audio resilience: RED (RFC 2198) + FEC (RFC 5109) + DTX (silence suppression)
+  audio:
+    red: true
+    fec: true
+    dtx: true
+  # Video resilience: simulcast layers for adaptive bitrate
+  video:
+    simulcast: true
+    # Preferred codec order (VP9 better than VP8 at low bitrates)
+    codecs:
+      - name: VP9
+        parameters:
+          profile-id: 0
+      - name: H264
+        parameters:
+          profile-level-id: "42e01f"
+redis:
+  address: ${REDIS_HOST:-redis}:6379
+  password: ${REDIS_PASSWORD:-}
+keys:
+  ${LIVEKIT_API_KEY:-devkey}: ${LIVEKIT_API_SECRET:-devsecret}
+logging:
+  level: info
+room:
+  auto_create: true
+  empty_timeout: 300
+  max_participants: 50
