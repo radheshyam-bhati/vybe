@@ -1,38 +1,45 @@
 package com.pscp.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UuidGenerator;
+
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "blocked_users")
+@Table(name = "blocked_users", indexes = {
+    @Index(name = "idx_blocked_blocker", columnList = "blocker_id"),
+    @Index(name = "idx_blocked_blocked", columnList = "blocked_id"),
+    @Index(name = "idx_blocked_unique", columnList = "blocker_id,blocked_id", unique = true)
+})
 public class BlockedUser {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
+    @UuidGenerator
+    @Column(name = "id", updatable = false, nullable = false)
     private UUID id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "blocker_id", nullable = false)
-    private User blocker;
+    @Column(name = "blocker_id", nullable = false)
+    private UUID blockerId;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "blocked_id", nullable = false)
-    private User blocked;
+    @Column(name = "blocked_id", nullable = false)
+    private UUID blockedId;
 
-    @Column(nullable = false, updatable = false)
+    @CreationTimestamp
+    @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
-    @PrePersist
-    protected void onCreate() {
-        createdAt = Instant.now();
-    }
-
+    // Getters and setters
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
-    public User getBlocker() { return blocker; }
-    public void setBlocker(User blocker) { this.blocker = blocker; }
-    public User getBlocked() { return blocked; }
-    public void setBlocked(User blocked) { this.blocked = blocked; }
+
+    public UUID getBlockerId() { return blockerId; }
+    public void setBlockerId(UUID blockerId) { this.blockerId = blockerId; }
+
+    public UUID getBlockedId() { return blockedId; }
+    public void setBlockedId(UUID blockedId) { this.blockedId = blockedId; }
+
     public Instant getCreatedAt() { return createdAt; }
+    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
 }
