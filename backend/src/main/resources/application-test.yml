@@ -1,0 +1,91 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:vybe-test;DB_CLOSE_DELAY=-1;MODE=PostgreSQL
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.H2Dialect
+    open-in-view: false
+
+  jackson:
+    default-property-inclusion: non_null
+
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
+
+vybe:
+  security:
+    strict-api-auth: false
+    # E2E browser tests sign up fresh users; without email delivery the
+    # verification token is never exposed, so the WS handshake must not
+    # require a verified email in the test profile.
+    require-email-verified: false
+  cors:
+    allowed-origins:
+      - http://localhost:8080
+      - http://localhost:3000
+      - http://127.0.0.1:8080
+      - http://127.0.0.1:3000
+  websocket:
+    origin:
+      allowed-origins:
+        - http://localhost:8080
+        - http://localhost:3000
+        - http://127.0.0.1:8080
+        - http://127.0.0.1:3000
+  vapid:
+    public-key: "test-public-key"
+    private-key: "test-private-key"
+    subject: "mailto:test@vybe.local"
+  websocket:
+    security:
+      rate-limit:
+        upgrade:
+          max-attempts: 100
+          window: 1m
+          redis-ttl: 5m
+        message:
+          chat-per-second: 100
+          typing-per-second: 50
+          presence-per-second: 20
+          read-receipt-per-second: 100
+          ice-candidate-per-second: 200
+          sdp-offer-per-second: 50
+          sdp-answer-per-second: 50
+          ping-per-second: 20
+          signaling-per-second: 100
+      block:
+        threshold1: 100
+        duration1: 1m
+        threshold2: 200
+        duration2: 5m
+        threshold3: 500
+        duration3: 15m
+        threshold4: 1000
+        duration4: 1h
+        threshold5: 2000
+        duration5: 24h
+      connection:
+        max-per-user: 20
+        max-per-ip: 100
+        max-per-device: 10
+      origin:
+        allowed-origins:
+          - http://localhost:8080
+          - http://localhost:3000
+          - http://127.0.0.1:8080
+          - http://127.0.0.1:3000
+
+logging:
+  level:
+    com.pscp: DEBUG
+    org.springframework: WARN

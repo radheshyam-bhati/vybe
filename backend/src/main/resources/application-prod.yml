@@ -1,0 +1,159 @@
+server:
+  port: ${PORT:8080}
+  address: 0.0.0.0
+
+spring:
+  datasource:
+    url: ${DATABASE_URL}
+    username: ${DATABASE_USERNAME}
+    password: ${DATABASE_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      idle-timeout: 30000
+      connection-timeout: 10000
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    baseline-version: 0
+    baseline-description: Baseline
+    validate-on-migrate: true
+    clean-disabled: true
+    out-of-order: false
+
+  redis:
+    host: ${REDIS_HOST:localhost}
+    port: ${REDIS_PORT:6379}
+    password: ${REDIS_PASSWORD:}
+    timeout: ${REDIS_TIMEOUT:2000}
+    lettuce:
+      pool:
+        max-active: ${REDIS_POOL_MAX:8}
+        max-idle: ${REDIS_POOL_MAX_IDLE:8}
+        min-idle: ${REDIS_POOL_MIN_IDLE:2}
+        max-wait: ${REDIS_POOL_MAX_WAIT:3000}
+
+  cache:
+    type: redis
+    redis:
+      cache-null-values: false
+      time-to-live: ${REDIS_CACHE_TTL:30m}
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: false
+    open-in-view: false
+
+  jackson:
+    default-property-inclusion: non_null
+
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 55MB
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when-authorized
+      show-components: when-authorized
+  health:
+    redis:
+      enabled: true
+
+logging:
+  level:
+    com.vybe: INFO
+    org.springframework: WARN
+    org.hibernate.SQL: WARN
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [%X{requestId:-no-request} %X{correlationId:-}] %logger{36} - %msg%n"
+
+vybe:
+  security:
+    strict-api-auth: true
+  csp:
+    script-src: ${CSP_SCRIPT_SRC:'self' 'nonce-{nonce}'}
+    style-src: ${CSP_STYLE_SRC:'self' 'unsafe-inline'}
+  cors:
+    allowed-origins: ${CORS_ORIGINS:https://chat.example.com}
+    allowed-methods: ${CORS_ALLOWED_METHODS:GET,POST,PUT,PATCH,DELETE,OPTIONS}
+    allowed-headers: ${CORS_ALLOWED_HEADERS:Accept,Content-Type,Authorization,X-CSRF-TOKEN,X-XSRF-TOKEN,X-Requested-With,Origin,Cache-Control}
+    exposed-headers: ${CORS_EXPOSED_HEADERS:Content-Disposition,X-CSRF-TOKEN,X-XSRF-TOKEN,X-Request-Id,X-Trace-Id}
+    allow-credentials: ${CORS_ALLOW_CREDENTIALS:true}
+    max-age-seconds: ${CORS_MAX_AGE:1800}
+  rate-limit:
+    max-requests: ${RATE_LIMIT_MAX:200}
+    window-seconds: ${RATE_LIMIT_WINDOW:60}
+  file:
+    storage: ${FILE_STORAGE_PATH:/data/uploads}
+  clamav:
+    enabled: ${CLAMAV_ENABLED:true}
+    host: ${CLAMAV_HOST:localhost}
+    port: ${CLAMAV_PORT:3310}
+    timeout-ms: ${CLAMAV_TIMEOUT:30000}
+    retry-count: ${CLAMAV_RETRY_COUNT:2}
+    quarantine-dir: ${CLAMAV_QUARANTINE:/data/quarantine}
+  turn:
+    url: ${TURN_URL:}
+    username: ${TURN_USERNAME:}
+    credential: ${TURN_CREDENTIAL:}
+
+  vapid:
+    public-key: ${VAPID_PUBLIC_KEY:}
+    private-key: ${VAPID_PRIVATE_KEY:}
+    subject: ${VAPID_SUBJECT:mailto:admin@vybe.local}
+
+  media:
+    # Multi-region LiveKit nodes configuration
+    # Format: region1=httpsUrl1,wssUrl1,countries|region2=httpsUrl2,wssUrl2,countries
+    # Example: us-east=https://us.vybe.app,wss://us.vybe.app,US|CA|MX;eu-west=https://eu.vybe.app,wss://eu.vybe.app,DE|FR|GB
+    nodes: ${VYBE_MEDIA_NODES:}
+    default-region: ${VYBE_MEDIA_DEFAULT_REGION:us-east}
+
+  websocket:
+    security:
+      rate-limit:
+        upgrade:
+          max-attempts: ${WS_UPGRADE_MAX_ATTEMPTS:10}
+          window: ${WS_UPGRADE_WINDOW:1m}
+          redis-ttl: ${WS_UPGRADE_REDIS_TTL:5m}
+        message:
+          chat-per-second: ${WS_MSG_CHAT_PER_SECOND:20}
+          typing-per-second: ${WS_MSG_TYPING_PER_SECOND:10}
+          presence-per-second: ${WS_MSG_PRESENCE_PER_SECOND:5}
+          read-receipt-per-second: ${WS_MSG_READ_RECEIPT_PER_SECOND:30}
+          ice-candidate-per-second: ${WS_MSG_ICE_PER_SECOND:50}
+          sdp-offer-per-second: ${WS_MSG_SDP_OFFER_PER_SECOND:10}
+          sdp-answer-per-second: ${WS_MSG_SDP_ANSWER_PER_SECOND:10}
+          ping-per-second: ${WS_MSG_PING_PER_SECOND:5}
+          signaling-per-second: ${WS_MSG_SIGNALING_PER_SECOND:30}
+      block:
+        threshold1: ${WS_BLOCK_T1:5}
+        duration1: ${WS_BLOCK_D1:1m}
+        threshold2: ${WS_BLOCK_T2:10}
+        duration2: ${WS_BLOCK_D2:5m}
+        threshold3: ${WS_BLOCK_T3:20}
+        duration3: ${WS_BLOCK_D3:15m}
+        threshold4: ${WS_BLOCK_T4:50}
+        duration4: ${WS_BLOCK_D4:1h}
+        threshold5: ${WS_BLOCK_T5:100}
+        duration5: ${WS_BLOCK_D5:24h}
+      connection:
+        max-per-user: ${WS_CONN_MAX_PER_USER:5}
+        max-per-ip: ${WS_CONN_MAX_PER_IP:20}
+        max-per-device: ${WS_CONN_MAX_PER_DEVICE:3}
+      origin:
+        allowed-origins: ${WS_ALLOWED_ORIGINS:}

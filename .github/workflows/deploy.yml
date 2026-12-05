@@ -1,0 +1,89 @@
+# =============================================================================
+# Deploy — Build the production Docker image and push it to GHCR
+# =============================================================================
+# Triggers: every push to the default branch (main/master) plus manual dispatch.
+#
+# Pushes to GitHub Container Registry (ghcr.io) using the built-in
+# GITHUB_TOKEN (no extra secrets required). Tags pushed:
+#   - latest              — always points at the newest default-branch build
+#   - sha-<short-sha>     — immutable tag for the exact commit
+#
+# Image name derives from the repository (e.g. ghcr.io/<owner>/<repo>).
+# GHCR names must be lowercase, so the name is lowercased explicitly.
+#
+# The image is built with backend/Dockerfile (multi-stage: React bundle ->
+# Spring Boot JAR -> slim JRE runtime). Runtime config (DB, LiveKit, Google
+# OAuth, ...) is supplied by the deploy target (Render, docker-compose, k8s),
+# never baked into the image.
+# =============================================================================
+
+name: Deploy — Docker image to GHCR
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  deploy:
+    name: Build & push image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # GHCR image names must be lowercase; GITHUB_REPOSITORY preserves case.
+      - name: Derive lowercase image name
+        run: echo "IMAGE_NAME=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata (tags, labels)
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,prefix=sha-,format=short
+          labels: |
+            org.opencontainers.image.title=Vybe Backend
+            org.opencontainers.image.description=End-to-end encrypted messaging with voice and video calls
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: backend/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: false
+
+      - name: Verify image is available in GHCR
+        # Inspect the first pushed tag: on non-default-branch manual dispatches
+        # only sha-* tags exist (latest is default-branch-only), so never
+        # hardcode :latest here.
+        run: |
+          FIRST_TAG=$(echo "${{ steps.meta.outputs.tags }}" | head -n 1)
+          docker buildx imagetools inspect "$FIRST_TAG"

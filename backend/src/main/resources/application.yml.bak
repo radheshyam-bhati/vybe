@@ -1,0 +1,191 @@
+server:
+  port: ${PORT:8080}
+
+spring:
+  application:
+    name: vybe-backend
+
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 55MB
+
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/vybe}
+    username: ${DATABASE_USERNAME:vybe_user}
+    password: ${DATABASE_PASSWORD:vybe_pass}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:5}
+      minimum-idle: ${DB_POOL_MIN:2}
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    baseline-version: 0
+    baseline-description: Baseline
+    validate-on-migrate: true
+    clean-disabled: true
+    out-of-order: false
+
+  redis:
+    host: ${REDIS_HOST:localhost}
+    port: ${REDIS_PORT:6379}
+    password: ${REDIS_PASSWORD:}
+    timeout: ${REDIS_TIMEOUT:2000}
+    lettuce:
+      pool:
+        max-active: ${REDIS_POOL_MAX:8}
+        max-idle: ${REDIS_POOL_MAX_IDLE:8}
+        min-idle: ${REDIS_POOL_MIN_IDLE:2}
+        max-wait: ${REDIS_POOL_MAX_WAIT:3000}
+
+  cache:
+    type: redis
+    redis:
+      cache-null-values: false
+      time-to-live: ${REDIS_CACHE_TTL:30m}
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+    open-in-view: false
+
+  jackson:
+    default-property-inclusion: non_null
+
+  security:
+    # OAuth2 client registrations are NOT declared here:
+    # declaring them with empty defaults makes Spring Boot's auto-configuration
+    # fail at startup ("Client id must not be empty") when the env vars are
+    # unset. OAuth2ClientConfig registers clients conditionally instead, only
+    # when the corresponding client IDs are configured.
+
+  mail:
+    host: ${EMAIL_HOST:localhost}
+    port: ${EMAIL_PORT:1025}
+
+logging:
+  level:
+    com.pscp: ${LOG_LEVEL:DEBUG}
+    org.springframework.web.socket: INFO
+    org.hibernate.SQL: WARN
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [%X{requestId:-no-request} %X{correlationId:-}] %logger{36} - %msg%n"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when-authorized
+      show-components: when-authorized
+  health:
+    redis:
+      enabled: true
+
+vybe:
+  cache:
+    default-ttl-minutes: ${REDIS_CACHE_DEFAULT_TTL:30}
+  bcrypt:
+    strength: ${BCRYPT_STRENGTH:12}
+  csp:
+    script-src: ${CSP_SCRIPT_SRC:'self' https://cdn.tailwindcss.com https://unpkg.com https://accounts.google.com https://www.gstatic.com 'nonce-{nonce}'}
+    style-src: ${CSP_STYLE_SRC:'self' https://cdn.tailwindcss.com https://unpkg.com https://fonts.googleapis.com https://accounts.google.com https://www.gstatic.com 'unsafe-inline'}
+  cors:
+    allowed-origins: ${CORS_ORIGINS:http://localhost:8080}
+    allowed-methods: ${CORS_ALLOWED_METHODS:GET,POST,PUT,PATCH,DELETE,OPTIONS}
+    allowed-headers: ${CORS_ALLOWED_HEADERS:Accept,Content-Type,Authorization,X-CSRF-TOKEN,X-XSRF-TOKEN,X-Requested-With,Origin,Cache-Control}
+    exposed-headers: ${CORS_EXPOSED_HEADERS:Content-Disposition,X-CSRF-TOKEN,X-XSRF-TOKEN,X-Request-Id,X-Trace-Id}
+    allow-credentials: ${CORS_ALLOW_CREDENTIALS:true}
+    max-age-seconds: ${CORS_MAX_AGE:1800}
+  rate-limit:
+    max-requests: ${RATE_LIMIT_MAX:200}
+    window-seconds: ${RATE_LIMIT_WINDOW:60}
+    auth-max-requests: ${RATE_LIMIT_AUTH_MAX:10}
+    auth-window-seconds: ${RATE_LIMIT_AUTH_WINDOW:60}
+  file:
+    storage: ${FILE_STORAGE_PATH:./uploads}
+  clamav:
+    enabled: ${CLAMAV_ENABLED:false}
+    host: ${CLAMAV_HOST:localhost}
+    port: ${CLAMAV_PORT:3310}
+    timeout-ms: ${CLAMAV_TIMEOUT:30000}
+    retry-count: ${CLAMAV_RETRY_COUNT:2}
+    quarantine-dir: ${CLAMAV_QUARANTINE:./quarantine}
+  auth:
+    google:
+      client-id: ${GOOGLE_CLIENT_ID:YOUR_GOOGLE_CLIENT_ID}
+    rate-limit:
+      max-attempts: ${AUTH_RATE_LIMIT_MAX:10}
+      window-seconds: ${AUTH_RATE_LIMIT_WINDOW:60}
+    lockout:
+      max-failures: ${AUTH_LOCKOUT_MAX_FAILURES:5}
+      duration-minutes: ${AUTH_LOCKOUT_DURATION:15}
+    backoff:
+      max-delay-seconds: ${AUTH_BACKOFF_MAX_DELAY:30}
+  email:
+    from: ${EMAIL_FROM:noreply@vybe.local}
+    enabled: ${EMAIL_ENABLED:false}
+  base-url: ${APP_BASE_URL:http://localhost:8080}
+  support-email: ${SUPPORT_EMAIL:support@vybe.local}
+  mfa:
+    issuer: ${MFA_ISSUER:Vybe}
+  admin:
+    password: ${VYBE_ADMIN_PASSWORD:}
+  websocket:
+    rate-limit:
+      upgrade:
+        max-attempts: ${WS_UPGRADE_MAX_ATTEMPTS:10}
+        window: ${WS_UPGRADE_WINDOW:15s}
+        redis-ttl: ${WS_UPGRADE_REDIS_TTL:30s}
+      message:
+        chat-per-second: ${WS_MSG_CHAT_PER_SEC:5}
+        typing-per-second: ${WS_MSG_TYPING_PER_SEC:3}
+        presence-per-second: ${WS_MSG_PRESENCE_PER_SEC:2}
+        read-receipt-per-second: ${WS_MSG_READ_RECEIPT_PER_SEC:5}
+        ice-candidate-per-second: ${WS_MSG_ICE_PER_SEC:10}
+        sdp-offer-per-second: ${WS_MSG_SDP_OFFER_PER_SEC:2}
+        sdp-answer-per-second: ${WS_MSG_SDP_ANSWER_PER_SEC:2}
+        ping-per-second: ${WS_MSG_PING_PER_SEC:1}
+        signaling-per-second: ${WS_MSG_SIGNALING_PER_SEC:10}
+    block:
+      threshold1: ${WS_BLOCK_THRESHOLD1:10}
+      duration1: ${WS_BLOCK_DURATION1:5m}
+      threshold2: ${WS_BLOCK_THRESHOLD2:20}
+      duration2: ${WS_BLOCK_DURATION2:15m}
+      threshold3: ${WS_BLOCK_THRESHOLD3:30}
+      duration3: ${WS_BLOCK_DURATION3:30m}
+      threshold4: ${WS_BLOCK_THRESHOLD4:40}
+      duration4: ${WS_BLOCK_DURATION4:1h}
+      threshold5: ${WS_BLOCK_THRESHOLD5:50}
+      duration5: ${WS_BLOCK_DURATION5:24h}
+    connection:
+      max-per-user: ${WS_CONN_MAX_PER_USER:5}
+      max-per-ip: ${WS_CONN_MAX_PER_IP:20}
+      max-per-device: ${WS_CONN_MAX_PER_DEVICE:3}
+    origin:
+      allowed-origins: ${CORS_ORIGINS:http://localhost:8080}
+  push:
+    vapid-public-key: ${VAPID_PUBLIC_KEY:}
+    vapid-private-key: ${VAPID_PRIVATE_KEY:}
+    vapid-subject: ${VAPID_SUBJECT:mailto:admin@vybe.local}
+  turn:
+    url: ${TURN_URL:}
+    username: ${TURN_USERNAME:}
+    credential: ${TURN_CREDENTIAL:}
+  media:
+    # Real-time media layer (internal engine — never surfaced in the UI).
+    # The URL/API key/secret are used server-side only to mint short-lived
+    # access tokens; the browser never sees the secret.
+    url: ${LIVEKIT_URL:}
+    api-key: ${LIVEKIT_API_KEY:}
+    api-secret: ${LIVEKIT_API_SECRET:}

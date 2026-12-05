@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ── Backend: compile + run the full test suite (H2) ──────────────────────
+  backend:
+    name: Backend — build & tests
+    runs-on: ubuntu-latest
+    services:
+      # The app degrades gracefully without Redis, but tests exercise the
+      # rate-limiter/cache paths, so run a real instance for parity with dev.
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      # KeyLifecycleIntegrationTest is @ActiveProfiles({"test","test-pg"}) and
+      # exercises the E2EE key lifecycle against real PostgreSQL.
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: vybe_test
+          POSTGRES_USER: vybe_test
+          POSTGRES_PASSWORD: vybe_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U vybe_test -d vybe_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      # Maven's frontend-build profile (active by default) runs `npm run build`
+      # in ../frontend, so Node + dependencies must exist before `mvn verify`.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build & test backend (compiles, bundles React app, runs tests)
+        working-directory: backend
+        env:
+          DATABASE_URL: jdbc:postgresql://localhost:5432/vybe_test
+          DATABASE_USERNAME: vybe_test
+          DATABASE_PASSWORD: vybe_test
+        run: mvn -B verify -Dspring.profiles.active=test
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-surefire-reports
+          path: backend/target/surefire-reports/**/*.xml
+
+      - name: Upload backend JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-jar
+          path: backend/target/*.jar
+
+  # ── Frontend: install, build and run unit tests ───────────────────────────
+  frontend:
+    name: Frontend — build & tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build (vite)
+        working-directory: frontend
+        run: npm run build
+
+      - name: Run unit tests
+        working-directory: frontend
+        run: npm test
+
+  # ── Docker: verify the production image (multi-stage) builds ──────────────
+  docker:
+    name: Docker image — build check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t vybe-backend:ci --file backend/Dockerfile .

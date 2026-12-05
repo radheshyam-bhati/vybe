@@ -1,0 +1,35 @@
+# Version control
+.git
+.gitignore
+.github
+
+# Environment & secrets
+.env
+.env.*
+*.pem
+backend/certs/
+
+# Frontend build artifacts & deps (Dockerfile builds dist in its own stage)
+frontend/node_modules
+frontend/dist
+frontend/tests
+
+# Backend build artifacts
+backend/target
+
+# Runtime data
+backend/uploads
+*.log
+
+# Docs & tooling (not needed at build time)
+docs
+scripts
+Makefile
+render.yaml
+docker-compose*.yml
+
+# OS / editor cruft
+.DS_Store
+.idea
+.vscode
+*.swp
