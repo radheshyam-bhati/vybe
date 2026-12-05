@@ -1,43 +1,53 @@
 package com.pscp.entity;
 
 import jakarta.persistence.*;
+import jakarta.validation.constraints.Size;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UuidGenerator;
+
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "message_reactions")
+@Table(name = "message_reactions", indexes = {
+    @Index(name = "idx_reactions_msg", columnList = "message_id"),
+    @Index(name = "idx_reactions_user", columnList = "user_id"),
+    @Index(name = "idx_reactions_unique", columnList = "message_id,user_id,reaction", unique = true)
+})
 public class MessageReaction {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
+    @UuidGenerator
+    @Column(name = "id", updatable = false, nullable = false)
     private UUID id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "message_id", nullable = false)
-    private Message message;
+    @Column(name = "message_id", nullable = false)
+    private UUID messageId;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false)
-    private User user;
+    @Column(name = "user_id", nullable = false)
+    private UUID userId;
 
-    @Column(nullable = false, length = 50)
+    @Size(max = 10)
+    @Column(name = "reaction", nullable = false)
     private String reaction;
 
-    @Column(nullable = false, updatable = false)
+    @CreationTimestamp
+    @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
-    @PrePersist
-    protected void onCreate() {
-        createdAt = Instant.now();
-    }
-
+    // Getters and setters
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
-    public Message getMessage() { return message; }
-    public void setMessage(Message message) { this.message = message; }
-    public User getUser() { return user; }
-    public void setUser(User user) { this.user = user; }
+
+    public UUID getMessageId() { return messageId; }
+    public void setMessageId(UUID messageId) { this.messageId = messageId; }
+
+    public UUID getUserId() { return userId; }
+    public void setUserId(UUID userId) { this.userId = userId; }
+
     public String getReaction() { return reaction; }
     public void setReaction(String reaction) { this.reaction = reaction; }
+
     public Instant getCreatedAt() { return createdAt; }
+    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
 }
