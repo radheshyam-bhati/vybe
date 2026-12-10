@@ -180,7 +180,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={mfaForm.formState.isSubmitting || !mfaCode.trim() || (!useBackupCode && mfaCode.length < 6)}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition-all hover:opacity-90 active:scale-[0.99] disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition-all duration-200 hover:opacity-95 hover:shadow-lg hover:shadow-primary/25 active:scale-[0.99] disabled:opacity-50"
           >
             <span>Verify and Establish Session</span>
             <KeyRound size={16} />
