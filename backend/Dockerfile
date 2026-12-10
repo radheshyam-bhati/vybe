@@ -59,8 +59,8 @@ RUN addgroup -S vybe && adduser -S vybe -G vybe
 # Copy the built JAR from Stage 1
 COPY --from=builder /build/backend/target/vybe-backend-1.0.0-SNAPSHOT.jar app.jar
 
-# Create uploads directory with proper permissions
-RUN mkdir -p /data/uploads && chown -R vybe:vybe /data/uploads
+# Create uploads and quarantine directories with proper permissions
+RUN mkdir -p /data/uploads /data/quarantine && chown -R vybe:vybe /data/uploads /data/quarantine
 
 # Switch to non-root user
 USER vybe:vybe

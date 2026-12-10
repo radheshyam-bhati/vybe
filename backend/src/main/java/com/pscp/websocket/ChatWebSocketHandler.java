@@ -178,7 +178,14 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
             userSessions.remove(userId);
             broadcastPresence();
         }
-        log.error("WebSocket transport error: {}", exception.getMessage());
+        if (exception instanceof java.io.EOFException) {
+            log.debug("WebSocket client closed connection (EOF)");
+        } else {
+            String msg = exception != null
+                    ? (exception.getMessage() != null ? exception.getMessage() : exception.getClass().getSimpleName())
+                    : "unknown";
+            log.warn("WebSocket transport error: {}", msg);
+        }
     }
 
     // ── Message Send (1:1 + Group) ─────────────────────────────────────────

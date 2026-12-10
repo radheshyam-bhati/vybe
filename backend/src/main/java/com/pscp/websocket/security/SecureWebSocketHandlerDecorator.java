@@ -103,7 +103,10 @@ public class SecureWebSocketHandlerDecorator extends WebSocketHandlerDecorator {
 
             if (sessionId != null) {
                 UUID userId = user != null ? user.getId() : null;
-                securityInterceptor.onTransportError(sessionId, userId, ip, exception.getMessage());
+                String msg = exception != null
+                        ? (exception.getMessage() != null ? exception.getMessage() : exception.getClass().getSimpleName())
+                        : "unknown";
+                securityInterceptor.onTransportError(sessionId, userId, ip, msg);
             }
         } catch (Exception e) {
             log.error("Error in handleTransportError: {}", e.getMessage());

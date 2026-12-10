@@ -24,19 +24,20 @@ spring:
     clean-disabled: true
     out-of-order: false
 
-  redis:
-    host: ${REDIS_HOST:localhost}
-    port: ${REDIS_PORT:6379}
-    password: ${REDIS_PASSWORD:}
-    ssl:
-      enabled: ${REDIS_SSL:false}
-    timeout: ${REDIS_TIMEOUT:2000}
-    lettuce:
-      pool:
-        max-active: ${REDIS_POOL_MAX:8}
-        max-idle: ${REDIS_POOL_MAX_IDLE:8}
-        min-idle: ${REDIS_POOL_MIN_IDLE:2}
-        max-wait: ${REDIS_POOL_MAX_WAIT:3000}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      ssl:
+        enabled: ${REDIS_SSL:false}
+      timeout: ${REDIS_TIMEOUT:2000}
+      lettuce:
+        pool:
+          max-active: ${REDIS_POOL_MAX:8}
+          max-idle: ${REDIS_POOL_MAX_IDLE:8}
+          min-idle: ${REDIS_POOL_MIN_IDLE:2}
+          max-wait: ${REDIS_POOL_MAX_WAIT:3000}
 
   cache:
     type: redis
@@ -50,7 +51,6 @@ spring:
     show-sql: false
     properties:
       hibernate:
-        dialect: org.hibernate.dialect.PostgreSQLDialect
         format_sql: false
     open-in-view: false
 
