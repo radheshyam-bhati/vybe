@@ -108,9 +108,12 @@ jobs:
         working-directory: frontend
         run: npm test
 
-  # ── Docker: verify the production image (multi-stage) builds ──────────────
+  # ── Docker: verify the production image (multi-stage) builds on PRs ───────
+  # On main/master pushes, deploy.yml already builds and pushes the exact same
+  # Dockerfile; skipping the duplicate build on push avoids doubling Maven Central traffic.
   docker:
     name: Docker image — build check
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

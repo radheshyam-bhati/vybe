@@ -36,7 +36,8 @@ WORKDIR /build
 
 # Copy only POM first to leverage Docker layer caching for dependencies
 COPY backend/pom.xml backend/pom.xml
-RUN mvn dependency:go-offline -B -q -f backend/pom.xml || true
+RUN mvn dependency:go-offline -B -q -f backend/pom.xml \
+    -Dmaven.artifact.threads=2 -Daether.connector.basic.threads=2 -Dmaven.wagon.http.retryHandler.count=5 || true
 
 # Copy source and the prebuilt frontend bundle (copied by maven-resources-plugin)
 COPY backend/src backend/src
@@ -44,7 +45,8 @@ COPY --from=frontend /fe/dist frontend/dist
 
 # Build from backend/ so ../frontend resolves correctly.
 # frontend-build profile is disabled: dist already exists from the node stage.
-RUN mvn clean package -DskipTests -B -q -f backend/pom.xml -P '!frontend-build'
+RUN mvn clean package -DskipTests -B -q -f backend/pom.xml -P '!frontend-build' \
+    -Dmaven.artifact.threads=2 -Daether.connector.basic.threads=2 -Dmaven.wagon.http.retryHandler.count=5
 
 # ── Stage 2: Runtime ─────────────────────────────────────────────────────────
 FROM eclipse-temurin:21-jre-alpine
