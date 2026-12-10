@@ -7,6 +7,20 @@ import tailwindcss from '@tailwindcss/vite';
 // talks to the Spring Boot backend on :8080 cross-origin with credentials.
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  resolve: {
+    dedupe: ['react', 'react-dom']
+  },
+  optimizeDeps: {
+    include: [
+      'react',
+      'react-dom',
+      'react-dom/client',
+      'zustand',
+      'react-router-dom',
+      'react-hook-form',
+      'lucide-react'
+    ]
+  },
   server: {
     port: 3000,
     // Keep the origin fixed: Google OAuth origins, the backend CORS allowlist

@@ -3,7 +3,11 @@
  * Handles PWA offline support, push notifications, and background call handling
  */
 
-const CACHE_NAME = 'vybe-v1';
+// Bumping the version purges older caches on activate. This matters here:
+// during an earlier bug the backend corrupted /assets/index-*.js, and this SW
+// caches assets cache-first, so a stale corrupted bundle could be served
+// forever. A new cache name makes every client fetch a clean copy.
+const CACHE_NAME = 'vybe-v3';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -55,9 +59,20 @@ self.addEventListener('fetch', (event) => {
   // Skip chrome-extension, blob, data URLs
   if (!url.protocol.startsWith('http')) return;
 
+  // Never intercept Vite dev server modules or HMR requests
+  if (
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/node_modules/') ||
+    url.pathname.startsWith('/@') ||
+    url.searchParams.has('v') ||
+    url.searchParams.has('t')
+  ) {
+    return;
+  }
+
   // Determine strategy based on URL
   let strategy = 'network-first';
-  if (url.pathname.startsWith('/assets/') || url.pathname.match(/\.(js|css|png|jpg|svg|woff2?)$/)) {
+  if (url.pathname.startsWith('/assets/') || url.pathname.match(/\.(png|jpg|svg|woff2?)$/)) {
     strategy = 'cache-first';
   } else if (url.pathname.startsWith('/api/')) {
     strategy = 'network-first';
