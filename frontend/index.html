@@ -13,17 +13,21 @@
       rel="stylesheet"
     />
     <script>
-      // Apply saved theme before first paint to avoid a flash of the wrong theme.
+      // Apply saved theme, text size & density before first paint to avoid flash.
       (function () {
         try {
-          var t = localStorage.getItem('vybe-theme');
-          if (t !== 'light' && t !== 'dark') {
-            t = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-          }
+          var pref = localStorage.getItem('vybe-theme');
+          var t = (pref === 'light' || pref === 'dark')
+            ? pref
+            : (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
           var root = document.documentElement;
           root.classList.toggle('light', t === 'light');
           root.classList.toggle('dark', t === 'dark');
           root.style.colorScheme = t;
+          var fs = localStorage.getItem('vybe-font-size');
+          if (fs === 'small' || fs === 'medium' || fs === 'large') root.dataset.textSize = fs;
+          var dn = localStorage.getItem('vybe-density');
+          if (dn === 'compact' || dn === 'comfortable' || dn === 'spacious') root.dataset.density = dn;
           var meta = document.getElementById('meta-theme-color');
           if (meta) meta.setAttribute('content', t === 'light' ? '#f4f7fb' : '#0b1120');
         } catch (e) {}

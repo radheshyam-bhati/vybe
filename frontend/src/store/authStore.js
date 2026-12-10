@@ -1,5 +1,13 @@
 import { create } from 'zustand';
 import { authService } from '../services/auth.service.js';
+import { settingsService } from '../services/settings.service.js';
+import { useThemeStore } from './themeStore.js';
+
+function syncAppearanceFromServer() {
+  settingsService.getSettings()
+    .then((s) => useThemeStore.getState().hydrateFromSettings(s))
+    .catch(() => {});
+}
 
 export const useAuthStore = create((set, get) => ({
   user: null,
@@ -15,6 +23,7 @@ export const useAuthStore = create((set, get) => ({
       try {
         const user = await authService.me();
         set({ user, status: 'authed', mfa: null });
+        syncAppearanceFromServer();
         return user;
       } catch {
         set({ user: null, status: 'guest', mfa: null });
@@ -46,6 +55,7 @@ export const useAuthStore = create((set, get) => ({
     }
     const user = data?.user || data;
     set({ user, status: 'authed', mfa: null });
+    syncAppearanceFromServer();
     return { user };
   },
 
@@ -53,6 +63,7 @@ export const useAuthStore = create((set, get) => ({
     const data = await authService.google(idToken);
     const user = data?.user || data;
     set({ user, status: 'authed', mfa: null });
+    syncAppearanceFromServer();
     return { user };
   },
 
@@ -60,6 +71,7 @@ export const useAuthStore = create((set, get) => ({
     const data = await loginFn();
     const user = data?.user || data;
     set({ user, status: 'authed', mfa: null });
+    syncAppearanceFromServer();
     return { user };
   },
 
@@ -69,6 +81,7 @@ export const useAuthStore = create((set, get) => ({
     const data = await authService.mfa(mfa.mfaToken, code, trustDevice);
     const user = data?.user || data;
     set({ user, status: 'authed', mfa: null });
+    syncAppearanceFromServer();
     return { user };
   },
 

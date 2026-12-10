@@ -106,6 +106,14 @@ html, body, #root {
   height: 100%;
 }
 
+html[data-text-size='small'] { font-size: 14px; }
+html[data-text-size='medium'] { font-size: 16px; }
+html[data-text-size='large'] { font-size: 18px; }
+
+html[data-density='compact'] { --density-pad: 0.75rem; --density-gap: 0.5rem; }
+html[data-density='comfortable'] { --density-pad: 1.25rem; --density-gap: 1rem; }
+html[data-density='spacious'] { --density-pad: 1.75rem; --density-gap: 1.5rem; }
+
 body {
   font-family: var(--font-sans);
   background-color: var(--color-background);
