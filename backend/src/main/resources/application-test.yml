@@ -1,4 +1,6 @@
 spring:
+  flyway:
+    enabled: false
   datasource:
     # File-based H2 so accounts survive a backend restart. With an in-memory
     # DB, every `mvn spring-boot:run` wiped all users and the next login came
