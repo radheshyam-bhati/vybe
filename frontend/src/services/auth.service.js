@@ -47,6 +47,7 @@ export const authService = {
   signup: (payload) => apiPost('/api/auth/signup', payload),
   logout: () => apiPost('/api/auth/logout', {}),
   verifyEmail: (token) => apiPost('/api/auth/verify-email', { token }),
+  resendVerification: (email) => apiPost('/api/auth/resend-verification', { email }),
   forgotPassword: (email) => apiPost('/api/auth/forgot-password', { email }),
   resetPassword: (data) => apiPost('/api/auth/reset-password', data)
 };

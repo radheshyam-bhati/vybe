@@ -56,6 +56,13 @@ export const useAuthStore = create((set, get) => ({
     return { user };
   },
 
+  passkeyLogin: async (loginFn) => {
+    const data = await loginFn();
+    const user = data?.user || data;
+    set({ user, status: 'authed', mfa: null });
+    return { user };
+  },
+
   submitMfa: async (code, trustDevice = false) => {
     const mfa = useAuthStore.getState().mfa;
     if (!mfa?.mfaToken) throw new Error('No MFA challenge in progress');

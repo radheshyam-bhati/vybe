@@ -1,9 +1,9 @@
 import { useUiStore } from '../../store/uiStore.js';
 
 const styles = {
-  info: 'border-white/10 bg-zinc-900/95',
+  info: 'border-border bg-card/95',
   success: 'border-emerald-500/40 bg-emerald-950/90',
-  error: 'border-red-500/40 bg-red-950/90'
+  error: 'border-destructive/40 bg-red-950/90'
 };
 
 export default function ToastHost() {
@@ -16,7 +16,7 @@ export default function ToastHost() {
         <button
           key={t.id}
           onClick={() => dismiss(t.id)}
-          className={`pointer-events-auto animate-slide-up rounded-xl border px-4 py-3 text-left text-sm text-zinc-100 shadow-xl backdrop-blur ${styles[t.type] || styles.info}`}
+          className={`pointer-events-auto animate-slide-up rounded-lg border px-4 py-3 text-left text-sm text-foreground shadow-xl backdrop-blur ${styles[t.type] || styles.info}`}
         >
           {t.message}
         </button>

@@ -38,6 +38,34 @@ export const useMessageStore = create((set, get) => ({
       };
     }),
 
+  // Mark all of the current user's outgoing messages in a conversation as read.
+  markOwnRead: (convId) =>
+    set((state) => {
+      const existing = state.byConversation[convId];
+      if (!existing) return {};
+      return {
+        byConversation: {
+          ...state.byConversation,
+          [convId]: existing.map((m) => (m.isOwn && m.status !== 'read' ? { ...m, status: 'read' } : m))
+        }
+      };
+    }),
+
+  // Mark all outgoing messages as delivered (conversation-level ack).
+  markOwnDelivered: (convId) =>
+    set((state) => {
+      const existing = state.byConversation[convId];
+      if (!existing) return {};
+      return {
+        byConversation: {
+          ...state.byConversation,
+          [convId]: existing.map((m) =>
+            m.isOwn && (m.status === 'sent' || m.status === 'pending') ? { ...m, status: 'delivered' } : m
+          )
+        }
+      };
+    }),
+
   remove: (convId, msgId) =>
     set((state) => {
       const existing = state.byConversation[convId] || [];

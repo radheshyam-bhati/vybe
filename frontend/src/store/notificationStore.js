@@ -1,7 +1,7 @@
 import { create } from 'zustand';
-import { apiGet } from '../services/api.js';
+import { apiGet, apiPost } from '../services/api.js';
 
-export const useNotificationStore = create((set, get) => ({
+export const useNotificationStore = create((set) => ({
   notifications: [],
   unreadCount: 0,
 
@@ -26,15 +26,35 @@ export const useNotificationStore = create((set, get) => ({
 
   add: (notification) =>
     set((state) => ({
-      notifications: [notification, ...state.notifications].slice(0, 200)
+      notifications: [notification, ...state.notifications].slice(0, 200),
+      unreadCount: notification?.isRead ?? notification?.read ? state.unreadCount : state.unreadCount + 1
     })),
 
   incrementUnread: () => set((s) => ({ unreadCount: s.unreadCount + 1 })),
-  markAllRead: async () => {
+
+  markRead: async (id) => {
+    set((s) => ({
+      notifications: s.notifications.map((n) => (n.id === id ? { ...n, isRead: true } : n)),
+      unreadCount: Math.max(0, s.unreadCount - 1)
+    }));
     try {
-      await apiGet('/api/notifications/read-all');
-    } catch {}
-    set({ unreadCount: 0 });
+      await apiPost(`/api/notifications/${id}/read`, {});
+    } catch {
+      /* optimistic update already applied */
+    }
   },
+
+  markAllRead: async () => {
+    set((s) => ({
+      unreadCount: 0,
+      notifications: s.notifications.map((n) => ({ ...n, isRead: true }))
+    }));
+    try {
+      await apiPost('/api/notifications/read-all', {});
+    } catch {
+      /* ignore */
+    }
+  },
+
   reset: () => set({ notifications: [], unreadCount: 0 })
 }));

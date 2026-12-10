@@ -4,8 +4,12 @@ export const useUiStore = create((set, get) => ({
   connected: false,
   typing: {}, // conversationId -> { names: [], expiresAt }
   toasts: [], // { id, type, message }
+  globalSearchOpen: false,
+  contextPanelOpen: true,
 
   setConnected: (connected) => set({ connected }),
+  setGlobalSearchOpen: (open) => set({ globalSearchOpen: open }),
+  setContextPanelOpen: (open) => set({ contextPanelOpen: open }),
 
   setTyping: (conversationId, fromName, isTyping) =>
     set((state) => {

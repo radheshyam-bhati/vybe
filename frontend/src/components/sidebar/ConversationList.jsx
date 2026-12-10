@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Search, Info, Phone, Pin, Archive, ArchiveRestore } from 'lucide-react';
 import { useConversationStore } from '../../store/conversationStore.js';
 import { useAuthStore } from '../../store/authStore.js';
 import { friendService } from '../../services/friend.service.js';
@@ -29,7 +30,7 @@ function timeLabel(ts) {
     : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
-export default function ConversationList() {
+export default function ConversationList({ filter = 'all', showOnlineContacts = [], onCallFriend }) {
   const me = useAuthStore((s) => s.user);
   const conversations = useConversationStore((s) => s.conversations);
   const loading = useConversationStore((s) => s.loading);
@@ -41,7 +42,10 @@ export default function ConversationList() {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
+  const [menu, setMenu] = useState(null); // {x, y, conv}
+  const [showArchived, setShowArchived] = useState(false);
   const searchTimer = useRef(null);
+  const menuRef = useRef(null);
 
   useEffect(() => {
     load();
@@ -69,8 +73,6 @@ export default function ConversationList() {
 
   const openConversation = async (conv) => {
     setActive(conv.id);
-    // Clear the unread badge for the opened conversation (MessageList owns
-    // fetching + decrypting history when the active conversation changes).
     useConversationStore.getState().bump(conv.id, { unreadCount: 0 });
   };
 
@@ -78,7 +80,7 @@ export default function ConversationList() {
     setQuery('');
     setResults([]);
     try {
-      const conv = await conversationService.create(user.id);
+      const conv = await conversationService.create(user.id || user.userId || user.friendId);
       useConversationStore.getState().upsert(conv);
       openConversation(conv);
     } catch (e) {
@@ -86,93 +88,143 @@ export default function ConversationList() {
     }
   };
 
+  const toggleFlag = async (conv, kind) => {
+    setMenu(null);
+    try {
+      const res = kind === 'pin'
+        ? await conversationService.pin(conv.id)
+        : await conversationService.archive(conv.id);
+      const value = res?.pinned ?? res?.archived ?? res?.data?.pinned ?? res?.data?.archived;
+      useConversationStore.getState().upsert({
+        ...conv,
+        [kind === 'pin' ? 'pinned' : 'archived']: value !== undefined ? value : !conv[kind === 'pin' ? 'pinned' : 'archived']
+      });
+    } catch (e) {
+      toast(e.message || 'Could not update conversation', 'error');
+    }
+  };
+
+  useEffect(() => {
+    if (!menu) return;
+    const onDoc = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) setMenu(null);
+    };
+    const onKey = (e) => e.key === 'Escape' && setMenu(null);
+    document.addEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDoc);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menu]);
+
+  const base = (conversations || []).filter((c) =>
+    filter === 'groups' ? c.isGroup : true
+  );
+  const archived = base.filter((c) => c.archived);
+  const active = base
+    .filter((c) => !c.archived)
+    .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
+  const visible = showArchived ? archived : active;
+
   return (
     <div className="flex h-full flex-col">
-      <div className="border-b border-white/10 p-3">
+      {/* Global Search */}
+      <div className="p-3">
         <div className="relative">
-          <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-zinc-500">
-            🔍
-          </span>
+          <Search size={14} className="absolute top-2.5 left-3 text-muted-foreground" />
           <input
+            id="conv-search"
+            type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search people…"
-            className="h-10 w-full rounded-xl border border-white/10 bg-white/5 pr-3 pl-9 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-brand-500/60 focus:outline-none"
+            placeholder="Search people, messages..."
+            className="w-full rounded-md border border-border bg-input py-1.5 pr-4 pl-9 text-xs text-foreground transition-all placeholder:text-muted-foreground focus:ring-1 focus:ring-ring focus:outline-none"
           />
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
         {query.trim() ? (
-          <div className="p-2">
+          <div>
             {searching ? (
-              <div className="flex justify-center py-6">
-                <Spinner />
-              </div>
+              <div className="flex justify-center py-6"><Spinner /></div>
             ) : results.length === 0 ? (
-              <p className="py-6 text-center text-sm text-zinc-500">No users found</p>
+              <p className="py-6 text-center text-xs text-muted-foreground">No users found</p>
             ) : (
               results.map((u) => (
                 <button
                   key={u.id}
                   onClick={() => startDm(u)}
-                  className="flex w-full items-center gap-3 rounded-xl p-2.5 text-left transition-colors hover:bg-white/10"
+                  className="flex w-full items-center gap-3 rounded-lg p-2.5 text-left transition-all hover:bg-accent/40"
                 >
                   <Avatar name={u.displayName} src={u.avatarUrl} size={40} online={u.online} />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-zinc-100">{u.displayName}</p>
-                    <p className="truncate text-xs text-zinc-500">@{u.username}</p>
+                    <p className="truncate text-xs font-medium text-foreground">{u.displayName}</p>
+                    <p className="truncate text-[10px] text-muted-foreground">@{u.username}</p>
                   </div>
                 </button>
               ))
             )}
           </div>
         ) : loading && conversations.length === 0 ? (
-          <div className="flex justify-center py-10">
-            <Spinner />
-          </div>
-        ) : conversations.length === 0 ? (
-          <p className="py-10 text-center text-sm text-zinc-500">
-            No conversations yet. Search above to start chatting.
+          <div className="flex justify-center py-10"><Spinner /></div>
+        ) : visible.length === 0 ? (
+          <p className="px-2 py-10 text-center text-xs text-muted-foreground">
+            {showArchived
+              ? 'No archived conversations.'
+              : filter === 'groups'
+                ? 'No group conversations yet.'
+                : 'No conversations yet. Search above to start chatting.'}
           </p>
         ) : (
-          conversations.map((conv) => {
+          visible.map((conv) => {
             const isActive = conv.id === activeId;
+            const other = (conv.members || []).find((m) => m.id !== me?.id);
             return (
               <button
                 key={conv.id}
                 onClick={() => openConversation(conv)}
-                className={`flex w-full items-center gap-3 border-l-2 p-2.5 text-left transition-colors ${
-                  isActive
-                    ? 'border-brand-500 bg-brand-500/10'
-                    : 'border-transparent hover:bg-white/5'
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setMenu({ x: e.clientX, y: e.clientY, conv });
+                }}
+                className={`flex w-full items-center gap-3 rounded-lg p-2.5 text-left transition-all ${
+                  isActive ? 'border border-border bg-accent' : 'hover:bg-accent/40'
                 }`}
               >
-                <div className="relative">
+                <div className="relative shrink-0">
                   {conv.isGroup ? (
-                    <div className="flex h-10 w-10 items-center justify-center rounded-full bg-fuchsia-600 font-bold text-white">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-full bg-zinc-800 font-heading text-xs font-bold text-foreground">
                       {(conv.name || 'G')[0].toUpperCase()}
                     </div>
                   ) : (
                     <Avatar
                       name={convName(conv, me)}
-                      src={(conv.members || []).find((m) => m.id !== me?.id)?.avatarUrl}
+                      src={other?.avatarUrl}
                       size={40}
-                      online={(conv.members || []).find((m) => m.id !== me?.id)?.online}
+                      online={other?.online}
                     />
+                  )}
+                  {conv.pinned && (
+                    <Pin size={10} className="absolute -top-0.5 -right-0.5 rotate-45 text-muted-foreground" />
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <p className="truncate text-sm font-medium text-zinc-100">{convName(conv, me)}</p>
-                    <span className="shrink-0 text-[10px] text-zinc-500">
+                  <div className="mb-0.5 flex items-center justify-between">
+                    <span className={`truncate text-xs ${isActive ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground'}`}>
+                      {convName(conv, me)}
+                    </span>
+                    <span className="font-mono text-[10px] text-muted-foreground">
                       {timeLabel(conv.lastMessage?.createdAt || conv.lastMessage?.timestamp)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <p className="truncate text-xs text-zinc-500">{preview(conv)}</p>
+                    <p className={`truncate text-xs ${isActive ? 'font-medium text-foreground' : 'text-muted-foreground'}`}>
+                      {preview(conv)}
+                    </p>
                     {conv.unreadCount > 0 && (
-                      <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-brand-600 px-1.5 text-[10px] font-bold text-white">
+                      <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded bg-primary px-1.5 text-[10px] font-bold text-primary-foreground">
                         {conv.unreadCount}
                       </span>
                     )}
@@ -182,7 +234,86 @@ export default function ConversationList() {
             );
           })
         )}
+
+        {/* Archived toggle */}
+        {!query.trim() && archived.length > 0 && (
+          <button
+            onClick={() => setShowArchived((v) => !v)}
+            className="mt-2 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground"
+          >
+            {showArchived ? <ArchiveRestore size={13} /> : <Archive size={13} />}
+            {showArchived ? 'Back to conversations' : `Archived (${archived.length})`}
+          </button>
+        )}
+
+        {/* Online Contacts section (Direct Hub only) */}
+        {filter === 'all' && !query.trim() && showOnlineContacts.length > 0 && (
+          <>
+            <div className="flex items-center justify-between px-2 pt-4 pb-1">
+              <span className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
+                Online Contacts ({showOnlineContacts.length})
+              </span>
+              <Info size={12} className="text-muted-foreground" />
+            </div>
+            {showOnlineContacts.map((f) => {
+              const name = f.displayName || f.username || f.name || 'Unknown';
+              const userId = f.id || f.userId || f.friendId;
+              return (
+                <div
+                  key={userId}
+                  className="flex cursor-pointer items-center justify-between rounded-lg p-2 transition-all hover:bg-accent/30"
+                  onClick={() => startDm(f)}
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Avatar name={name} src={f.avatarUrl} size={32} online />
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-medium text-foreground">{name}</p>
+                      <p className="truncate text-[10px] text-emerald-500">Active now</p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onCallFriend?.(f, 'video');
+                    }}
+                    className="p-1 text-muted-foreground transition-colors hover:text-foreground"
+                    title="Start Call"
+                  >
+                    <Phone size={14} />
+                  </button>
+                </div>
+              );
+            })}
+          </>
+        )}
       </div>
+
+      {/* Conversation context menu (right-click) */}
+      {menu && (
+        <div
+          ref={menuRef}
+          className="fixed z-[70] w-44 overflow-hidden rounded-xl border border-border bg-popover py-1 shadow-2xl"
+          style={{
+            left: Math.min(menu.x, window.innerWidth - 190),
+            top: Math.min(menu.y, window.innerHeight - 130)
+          }}
+        >
+          <button
+            onClick={() => toggleFlag(menu.conv, 'pin')}
+            className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent"
+          >
+            <Pin size={13} />
+            {menu.conv.pinned ? 'Unpin conversation' : 'Pin conversation'}
+          </button>
+          <button
+            onClick={() => toggleFlag(menu.conv, 'archive')}
+            className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent"
+          >
+            {menu.conv.archived ? <ArchiveRestore size={13} /> : <Archive size={13} />}
+            {menu.conv.archived ? 'Unarchive' : 'Archive'}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

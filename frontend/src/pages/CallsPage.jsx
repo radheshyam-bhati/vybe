@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Phone, Video, CalendarClock, VideoIcon, Link2, Share2, CircleCheck, Mail } from 'lucide-react';
 import { useCallStore } from '../store/callStore.js';
 import { useConversationStore } from '../store/conversationStore.js';
 import { useAuthStore } from '../store/authStore.js';
@@ -6,7 +7,6 @@ import { useUiStore } from '../store/uiStore.js';
 import { callService } from '../services/call.service.js';
 import { mediaService } from '../services/media.service.js';
 import Button from '../components/ui/Button.jsx';
-import Avatar from '../components/ui/Avatar.jsx';
 import Spinner from '../components/ui/Spinner.jsx';
 import CallPanel from '../components/calls/CallPanel.jsx';
 
@@ -24,6 +24,9 @@ function fmtDuration(sec) {
   return m > 0 ? `${m}m ${s}s` : `${s}s`;
 }
 
+const inputCls =
+  'h-11 rounded-lg border border-border bg-input px-3 text-sm text-foreground placeholder:text-muted-foreground transition-all focus:ring-1 focus:ring-ring focus:outline-none';
+
 export default function CallsPage() {
   const activeCall = useCallStore((s) => s.activeCall);
   const toast = useUiStore((s) => s.toast);
@@ -39,6 +42,9 @@ export default function CallsPage() {
   const [selectedConv, setSelectedConv] = useState('');
   const [meetingTitle, setMeetingTitle] = useState('');
   const [meetingTime, setMeetingTime] = useState('');
+  const [inviteFor, setInviteFor] = useState(null); // meeting id with open email form
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteBusy, setInviteBusy] = useState(false);
 
   const loadAll = async () => {
     setLoading(true);
@@ -94,7 +100,7 @@ export default function CallsPage() {
     }
     const startTime = meetingTime ? new Date(meetingTime).toISOString() : new Date().toISOString();
     try {
-      const meeting = await callService.createMeeting(meetingTitle.trim(), startTime, selectedConv || null);
+      await callService.createMeeting(meetingTitle.trim(), startTime, selectedConv || null);
       toast('Meeting created — share the link to invite people', 'success');
       setMeetingTitle('');
       setMeetingTime('');
@@ -104,10 +110,70 @@ export default function CallsPage() {
     }
   };
 
+  const meetingLink = (m) => {
+    if (!m?.joinUrl) return null;
+    return `${window.location.origin}${m.joinUrl}`;
+  };
+
+  const copyMeetingLink = async (m) => {
+    const link = meetingLink(m);
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link);
+      toast('Meeting link copied', 'success');
+    } catch {
+      toast('Could not copy link', 'error');
+    }
+  };
+
+  const shareMeeting = async (m) => {
+    const link = meetingLink(m);
+    if (!link) return;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: m.title, text: `Join my meeting: ${m.title}`, url: link });
+        return;
+      } catch {
+        /* user cancelled or unsupported — fall through to copy */
+      }
+    }
+    copyMeetingLink(m);
+  };
+
+  const setMeetingState = async (m, status) => {
+    try {
+      await callService.updateMeetingStatus(m.id, status);
+      toast(`Meeting ${status.toLowerCase()}`, 'success');
+      loadAll();
+    } catch (e) {
+      toast(e.message || 'Could not update meeting', 'error');
+    }
+  };
+
+  const sendEmailInvite = async (m) => {
+    const email = inviteEmail.trim();
+    if (!email || !email.includes('@')) {
+      toast('Enter a valid email address', 'error');
+      return;
+    }
+    setInviteBusy(true);
+    try {
+      await callService.inviteMeetingEmail(m.id, email);
+      toast(`Invitation sent to ${email}`, 'success');
+      setInviteFor(null);
+      setInviteEmail('');
+    } catch (e) {
+      toast(e.message || 'Could not send the invitation', 'error');
+    } finally {
+      setInviteBusy(false);
+    }
+  };
+
   const joinMeeting = async (meeting) => {
     try {
       const room = 'meeting-' + meeting.id;
-      await mediaService.joinMeetingRoom(room, { title: meeting.title });
+      const joinToken = meeting.joinUrl?.split('/').pop();
+      await mediaService.joinMeetingRoom(room, { title: meeting.title, joinToken });
       useCallStore.getState().startCall({
         callId: meeting.id,
         type: 'meeting',
@@ -121,10 +187,14 @@ export default function CallsPage() {
   };
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
-        <h1 className="text-lg font-semibold text-white">Calls & meetings</h1>
-        <div className="flex rounded-xl bg-white/5 p-1">
+    <div className="flex h-full flex-col bg-background">
+      {/* Header */}
+      <header className="flex h-16 shrink-0 items-center justify-between border-b border-border px-6">
+        <div>
+          <h1 className="font-heading text-lg font-bold tracking-tight text-foreground">Calls & Meetings</h1>
+          <p className="text-xs text-muted-foreground">Encrypted voice, video and scheduled rooms.</p>
+        </div>
+        <div className="flex rounded-lg border border-border bg-secondary p-1">
           {[
             { id: 'calls', label: 'Calls' },
             { id: 'meetings', label: 'Meetings' }
@@ -132,32 +202,30 @@ export default function CallsPage() {
             <button
               key={t.id}
               onClick={() => setTab(t.id)}
-              className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-colors ${
-                tab === t.id ? 'bg-brand-600 text-white' : 'text-zinc-400 hover:text-zinc-200'
+              className={`rounded-md px-4 py-1.5 text-xs font-semibold transition-colors ${
+                tab === t.id ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               {t.label}
             </button>
           ))}
         </div>
-      </div>
+      </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-5">
+      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-6">
         {tab === 'calls' ? (
           <>
-            <div className="mb-6 rounded-2xl border border-white/10 bg-zinc-900/60 p-5">
-              <h2 className="mb-3 text-sm font-semibold text-zinc-300">Start a call</h2>
+            <section className="max-w-2xl space-y-4 rounded-xl border border-border bg-card p-6">
+              <h2 className="text-sm font-bold text-foreground">Start a call</h2>
               <div className="flex flex-wrap items-center gap-3">
                 <select
                   value={selectedConv}
                   onChange={(e) => setSelectedConv(e.target.value)}
-                  className="h-11 min-w-52 flex-1 rounded-xl border border-white/10 bg-white/5 px-3 text-sm text-zinc-100 focus:border-brand-500/60 focus:outline-none"
+                  className={`${inputCls} min-w-52 flex-1 bg-input`}
                 >
                   <option value="">Choose a conversation…</option>
                   {conversations.map((c) => (
-                    <option key={c.id} value={c.id} className="bg-zinc-900">
-                      {convName(c)}
-                    </option>
+                    <option key={c.id} value={c.id}>{convName(c)}</option>
                   ))}
                 </select>
                 <Button
@@ -165,95 +233,177 @@ export default function CallsPage() {
                   disabled={startBusy || !selectedConv}
                   onClick={() => startCall('audio')}
                 >
-                  📞 Voice call
+                  <Phone size={14} /> Voice call
                 </Button>
                 <Button
                   disabled={startBusy || !selectedConv}
                   onClick={() => startCall('video')}
                 >
-                  🎥 Video call
+                  <Video size={14} /> Video call
                 </Button>
               </div>
-            </div>
+            </section>
 
-            <h2 className="mb-3 text-sm font-semibold text-zinc-300">History</h2>
-            {loading ? (
-              <div className="flex justify-center py-10"><Spinner /></div>
-            ) : history.length === 0 ? (
-              <p className="py-8 text-center text-sm text-zinc-500">No calls yet. Start one above.</p>
-            ) : (
-              <div className="space-y-2">
-                {history.map((c) => {
-                  const conv = conversations.find((x) => x.id === c.conversationId);
-                  return (
-                    <div key={c.id} className="flex items-center gap-3 rounded-xl border border-white/5 bg-zinc-900/40 px-4 py-3">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-600/20 text-lg">
-                        {c.callType === 'video' ? '🎥' : '📞'}
+            <section className="space-y-3">
+              <h2 className="text-xs font-bold tracking-wider text-muted-foreground uppercase">History</h2>
+              {loading ? (
+                <div className="flex justify-center py-10"><Spinner /></div>
+              ) : history.length === 0 ? (
+                <p className="rounded-lg border border-border bg-card py-8 text-center text-xs text-muted-foreground">
+                  No calls yet. Start one above.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {history.map((c) => {
+                    const conv = conversations.find((x) => x.id === c.conversationId);
+                    return (
+                      <div key={c.id} className="flex items-center gap-3 rounded-lg border border-border bg-card px-4 py-3">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-accent text-foreground">
+                          {c.callType === 'video' ? <VideoIcon size={18} /> : <Phone size={18} />}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-xs font-semibold text-foreground">{convName(conv)}</p>
+                          <p className="font-mono text-[10px] text-muted-foreground">
+                            {c.callType === 'video' ? 'Video call' : 'Voice call'} · {fmtTime(c.startedAt)}
+                            {c.durationSeconds ? ` · ${fmtDuration(c.durationSeconds)}` : ''}
+                          </p>
+                        </div>
+                        {c.endedAt ? (
+                          <span className="shrink-0 rounded-full border border-border bg-accent px-2.5 py-1 text-[10px] text-muted-foreground">Ended</span>
+                        ) : (
+                          <span className="shrink-0 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1 text-[10px] text-emerald-400">Active</span>
+                        )}
                       </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium text-zinc-100">{convName(conv)}</p>
-                        <p className="text-xs text-zinc-500">
-                          {c.callType === 'video' ? 'Video call' : 'Voice call'} · {fmtTime(c.startedAt)}
-                          {c.durationSeconds ? ` · ${fmtDuration(c.durationSeconds)}` : ''}
-                        </p>
-                      </div>
-                      {c.endedAt ? (
-                        <span className="shrink-0 rounded-full bg-white/5 px-2.5 py-1 text-[11px] text-zinc-400">Ended</span>
-                      ) : (
-                        <span className="shrink-0 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] text-emerald-300">Active</span>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+                    );
+                  })}
+                </div>
+              )}
+            </section>
           </>
         ) : (
           <>
-            <div className="mb-6 rounded-2xl border border-white/10 bg-zinc-900/60 p-5">
-              <h2 className="mb-3 text-sm font-semibold text-zinc-300">Schedule a meeting</h2>
+            <section className="max-w-2xl space-y-4 rounded-xl border border-border bg-card p-6">
+              <h2 className="text-sm font-bold text-foreground">Schedule a meeting</h2>
               <div className="flex flex-wrap items-center gap-3">
                 <input
                   value={meetingTitle}
                   onChange={(e) => setMeetingTitle(e.target.value)}
                   placeholder="Meeting title"
-                  className="h-11 min-w-52 flex-1 rounded-xl border border-white/10 bg-white/5 px-3 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-brand-500/60 focus:outline-none"
+                  className={`${inputCls} min-w-52 flex-1`}
                 />
                 <input
                   type="datetime-local"
                   value={meetingTime}
                   onChange={(e) => setMeetingTime(e.target.value)}
-                  className="h-11 rounded-xl border border-white/10 bg-white/5 px-3 text-sm text-zinc-100 focus:border-brand-500/60 focus:outline-none [color-scheme:dark]"
+                  className={`${inputCls} [color-scheme:light_dark]`}
                 />
                 <Button onClick={createMeeting}>Create</Button>
               </div>
-            </div>
+            </section>
 
-            <h2 className="mb-3 text-sm font-semibold text-zinc-300">Your meetings</h2>
-            {loading ? (
-              <div className="flex justify-center py-10"><Spinner /></div>
-            ) : meetings.length === 0 ? (
-              <p className="py-8 text-center text-sm text-zinc-500">No meetings yet. Create one above.</p>
-            ) : (
-              <div className="space-y-2">
-                {meetings.map((m) => (
-                  <div key={m.id} className="flex items-center gap-3 rounded-xl border border-white/5 bg-zinc-900/40 px-4 py-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-full bg-fuchsia-600/20 text-lg">📅</div>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-zinc-100">{m.title}</p>
-                      <p className="text-xs text-zinc-500">{fmtTime(m.startTime)} · {m.status}</p>
+            <section className="space-y-3">
+              <h2 className="text-xs font-bold tracking-wider text-muted-foreground uppercase">Your meetings</h2>
+              {loading ? (
+                <div className="flex justify-center py-10"><Spinner /></div>
+              ) : meetings.length === 0 ? (
+                <p className="rounded-lg border border-border bg-card py-8 text-center text-xs text-muted-foreground">
+                  No meetings yet. Create one above.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {meetings.map((m) => (
+                    <div key={m.id} className="rounded-lg border border-border bg-card px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-accent text-foreground">
+                          <CalendarClock size={18} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-xs font-semibold text-foreground">{m.title}</p>
+                          <p className="font-mono text-[10px] text-muted-foreground">{fmtTime(m.startTime)} · {m.status}</p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <button
+                            onClick={() => copyMeetingLink(m)}
+                            className="rounded-md border border-border bg-accent p-1.5 text-muted-foreground transition-colors hover:text-foreground"
+                            title="Copy invite link"
+                          >
+                            <Link2 size={13} />
+                          </button>
+                          <button
+                            onClick={() => shareMeeting(m)}
+                            className="rounded-md border border-border bg-accent p-1.5 text-muted-foreground transition-colors hover:text-foreground"
+                            title="Share invite"
+                          >
+                            <Share2 size={13} />
+                          </button>
+                          <button
+                            onClick={() => { setInviteFor(inviteFor === m.id ? null : m.id); setInviteEmail(''); }}
+                            className="rounded-md border border-border bg-accent p-1.5 text-muted-foreground transition-colors hover:text-foreground"
+                            title="Invite by email"
+                          >
+                            <Mail size={13} />
+                          </button>
+                          <button
+                            onClick={() => joinMeeting(m)}
+                            disabled={m.status === 'ENDED' || m.status === 'CANCELLED'}
+                            className="rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+                          >
+                            {m.status === 'SCHEDULED' ? 'Start now' : 'Join'}
+                          </button>
+                        </div>
+                      </div>
+                      {inviteFor === m.id && (
+                        <form
+                          onSubmit={(e) => { e.preventDefault(); sendEmailInvite(m); }}
+                          className="mt-2 flex items-center gap-2 border-t border-border/60 pt-2"
+                        >
+                          <input
+                            type="email"
+                            required
+                            value={inviteEmail}
+                            onChange={(e) => setInviteEmail(e.target.value)}
+                            placeholder="guest@example.com"
+                            className="h-8 min-w-0 flex-1 rounded-md border border-input bg-input px-2.5 text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
+                          />
+                          <button
+                            type="submit"
+                            disabled={inviteBusy}
+                            className="shrink-0 rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+                          >
+                            {inviteBusy ? 'Sending…' : 'Send invite'}
+                          </button>
+                        </form>
+                      )}
+                      {/* Creator controls */}
+                      {m.creatorId === me?.id && (m.status === 'SCHEDULED' || m.status === 'ACTIVE') && (
+                        <div className="mt-2 flex items-center gap-2 border-t border-border/60 pt-2">
+                          {m.status === 'SCHEDULED' && (
+                            <button
+                              onClick={() => setMeetingState(m, 'ACTIVE')}
+                              className="flex items-center gap-1 text-[10px] font-semibold text-emerald-500 transition-colors hover:underline"
+                            >
+                              <CircleCheck size={11} /> Mark active
+                            </button>
+                          )}
+                          <button
+                            onClick={() => setMeetingState(m, 'ENDED')}
+                            className="text-[10px] font-semibold text-muted-foreground transition-colors hover:text-foreground"
+                          >
+                            End meeting
+                          </button>
+                          <button
+                            onClick={() => setMeetingState(m, 'CANCELLED')}
+                            className="text-[10px] font-semibold text-muted-foreground transition-colors hover:text-destructive"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      )}
                     </div>
-                    <button
-                      onClick={() => joinMeeting(m)}
-                      disabled={m.status === 'ENDED' || m.status === 'CANCELLED'}
-                      className="shrink-0 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-brand-500 disabled:opacity-40"
-                    >
-                      {m.status === 'SCHEDULED' ? 'Start now' : 'Join'}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
+                  ))}
+                </div>
+              )}
+            </section>
           </>
         )}
       </div>

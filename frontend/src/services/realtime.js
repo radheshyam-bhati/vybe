@@ -89,8 +89,26 @@ function onMessage(data) {
         }
       };
 
+      const isFile = data.msgType === 'file' || !!data.fileId;
+
       const finish = (content, extra = {}) => {
-        const full = { ...msg, content, ...extra };
+        const full = {
+          ...msg,
+          content,
+          ...(isFile
+            ? {
+                type: 'file',
+                fileId: data.fileId,
+                fileName: data.fileName,
+                fileSize: data.fileSize,
+                mimeType: data.mimeType,
+                wrappedKey: data.wrappedKey,
+                fileIv: data.fileIv
+              }
+            : {}),
+          ...(data.replyToMessageId ? { replyToMessageId: data.replyToMessageId } : {}),
+          ...extra
+        };
         useMessageStore.getState().append(convId, full);
         ensureConversation(content).then(() => {
           if (convId === activeId) {
@@ -129,12 +147,14 @@ function onMessage(data) {
     }
 
     case 'message.delivered': {
-      useMessageStore.getState().update(data.conversationId, data.messageId, { status: 'delivered' });
+      // Conversation-level ack — no messageId is sent by the backend.
+      if (data.conversationId) useMessageStore.getState().markOwnDelivered(data.conversationId);
       break;
     }
 
     case 'message.read': {
-      useMessageStore.getState().update(data.conversationId, data.messageId, { status: 'read' });
+      // Backend sends readByUserId + conversationId (no messageId).
+      if (data.conversationId) useMessageStore.getState().markOwnRead(data.conversationId);
       break;
     }
 
@@ -180,6 +200,122 @@ function onMessage(data) {
       if (st.activeCall?.callId === data.callId) {
         useUiStore.getState().toast('Call ended', 'info');
         useCallStore.getState().endCall();
+      }
+      break;
+    }
+
+    case 'friend_request.notify': {
+      // A peer sent/cancelled a friend request — refresh lists and notify.
+      useFriendStore.getState().load();
+      if (data.action === 'sent' || data.action === 'created') {
+        useUiStore.getState().toast(`Friend request from ${data.fromName || 'someone'}`, 'info');
+      }
+      break;
+    }
+
+    case 'message.reaction': {
+      const convId = data.conversationId;
+      const msgId = data.messageId;
+      if (!convId || !msgId) break;
+      // One reaction per user per message — replace that user's reaction set.
+      const store = useMessageStore.getState();
+      const msgs = store.byConversation[convId] || [];
+      const target = msgs.find((m) => m.id === msgId);
+      if (target) {
+        const reactions = (Array.isArray(target.reactions) ? target.reactions : [])
+          .filter((r) => r.userId !== data.fromUserId);
+        if (data.reaction) {
+          reactions.push({ emoji: data.reaction, userId: data.fromUserId, userName: data.fromName });
+        }
+        store.update(convId, msgId, { reactions });
+      }
+      break;
+    }
+
+    case 'message.edited': {
+      const convId = data.conversationId;
+      const msgId = data.messageId;
+      if (!convId || !msgId) break;
+      const store = useMessageStore.getState();
+      const msgs = store.byConversation[convId] || [];
+      if (!msgs.some((m) => m.id === msgId)) break;
+      const apply = (content) =>
+        store.update(convId, msgId, {
+          content: content != null ? String(content) : '🔒 Message could not be decrypted',
+          edited: true,
+          decryptionFailed: content == null
+        });
+      if (data.ciphertext && data.iv) {
+        cryptoService
+          .decryptMessage(convId, data.senderId, data.ciphertext, data.iv, data.messageNum, data.ratchetKey, data.usedOpkKeyId)
+          .then(apply)
+          .catch(() => apply(null));
+      } else if (data.content != null) {
+        apply(data.content);
+      } else {
+        store.update(convId, msgId, { edited: true });
+      }
+      break;
+    }
+
+    case 'message.deleted': {
+      const convId = data.conversationId;
+      const msgId = data.messageId;
+      if (!convId || !msgId) break;
+      useMessageStore.getState().update(convId, msgId, {
+        content: 'This message was deleted',
+        type: 'system-deleted',
+        deleted: true
+      });
+      break;
+    }
+
+    case 'message.thread': {
+      // Thread replies arrive as regular messages flagged with a root id.
+      const convId = data.conversationId;
+      if (!convId) break;
+      const msg = {
+        id: data.id || `thread-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        conversationId: convId,
+        senderId: data.fromUserId,
+        senderName: data.fromName,
+        threadRootId: data.threadRootId,
+        timestamp: data.timestamp ? Number(data.timestamp) : Date.now(),
+        createdAt: data.timestamp ? Number(data.timestamp) : Date.now(),
+        isOwn: data.fromUserId === useAuthStore.getState().user?.id,
+        status: 'received'
+      };
+      if (data.ciphertext && data.iv) {
+        cryptoService
+          .decryptMessage(convId, data.fromUserId, data.ciphertext, data.iv, data.messageNum, data.ratchetKey, data.usedOpkKeyId)
+          .then((plain) => {
+            useMessageStore.getState().append(convId, {
+              ...msg,
+              content: plain != null ? String(plain) : '🔒 Message could not be decrypted'
+            });
+          })
+          .catch(() => {
+            useMessageStore.getState().append(convId, { ...msg, content: '🔒 Message could not be decrypted' });
+          });
+      } else {
+        useMessageStore.getState().append(convId, { ...msg, content: data.content || '' });
+      }
+      break;
+    }
+
+    case 'meeting_ended': {
+      useUiStore.getState().toast('The meeting has ended', 'info');
+      const st = useCallStore.getState();
+      if (st.activeCall?.type === 'meeting') {
+        useCallStore.getState().endCall();
+      }
+      break;
+    }
+
+    case 'group.key_distribution': {
+      // Group E2EE key material — pass to the crypto layer if it supports it.
+      if (typeof cryptoService.handleGroupKey === 'function') {
+        cryptoService.handleGroupKey(data).catch(() => {});
       }
       break;
     }

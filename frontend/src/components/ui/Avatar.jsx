@@ -8,12 +8,12 @@ export default function Avatar({ name = '', src, online, size = 40, className = 
     .toUpperCase();
 
   const palette = [
-    'bg-brand-600',
-    'bg-fuchsia-600',
-    'bg-cyan-600',
-    'bg-emerald-600',
-    'bg-amber-600',
-    'bg-rose-600'
+    'bg-zinc-700',
+    'bg-zinc-800',
+    'bg-neutral-700',
+    'bg-stone-700',
+    'bg-zinc-600',
+    'bg-neutral-800'
   ];
   const color = palette[(name || '').length % palette.length];
 
@@ -28,7 +28,7 @@ export default function Avatar({ name = '', src, online, size = 40, className = 
         />
       ) : (
         <div
-          className={`flex h-full w-full items-center justify-center rounded-full ${color} font-semibold text-white select-none`}
+          className={`flex h-full w-full items-center justify-center rounded-full ${color} font-bold text-foreground select-none`}
           style={{ fontSize: Math.max(10, size * 0.38) }}
         >
           {initials}
@@ -36,7 +36,7 @@ export default function Avatar({ name = '', src, online, size = 40, className = 
       )}
       {online !== undefined && (
         <span
-          className={`absolute right-0 bottom-0 block rounded-full ring-2 ring-zinc-950 ${
+          className={`absolute right-0 bottom-0 block rounded-full ring-2 ring-background ${
             online ? 'bg-emerald-500' : 'bg-zinc-600'
           }`}
           style={{ width: Math.max(8, size * 0.24), height: Math.max(8, size * 0.24) }}

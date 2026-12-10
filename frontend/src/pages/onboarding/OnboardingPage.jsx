@@ -56,12 +56,12 @@ export default function OnboardingPage() {
   if (state === 'keys') {
     return (
       <div className="flex flex-col items-center gap-5 py-10 text-center">
-        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-600/20 text-3xl">
+        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10 text-3xl">
           🔐
         </div>
         <div>
-          <h2 className="text-lg font-semibold text-white">Generating encryption keys</h2>
-          <p className="mt-1 max-w-sm text-sm text-zinc-400">
+          <h2 className="text-lg font-semibold text-foreground">Generating encryption keys</h2>
+          <p className="mt-1 max-w-sm text-sm text-muted-foreground">
             We're creating your identity keys and secure pre-keys. This happens on your device and
             takes a few seconds.
           </p>
@@ -76,18 +76,18 @@ export default function OnboardingPage() {
     return (
       <div className="space-y-5">
         <div className="text-center">
-          <h2 className="text-lg font-semibold text-white">Save your recovery phrase</h2>
-          <p className="mt-1 text-sm text-zinc-400">
+          <h2 className="text-lg font-semibold text-foreground">Save your recovery phrase</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
             These 24 words can restore your encryption keys if you lose this device. Write them
             down and store them somewhere safe. Anyone with this phrase can read your messages.
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 rounded-xl border border-white/10 bg-black/30 p-4 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-card p-4 sm:grid-cols-3">
           {words.map((w, i) => (
             <div key={i} className="flex items-center gap-2 text-sm">
-              <span className="text-xs text-zinc-600 tabular-nums">{i + 1}.</span>
-              <span className="font-medium text-zinc-200">{w}</span>
+              <span className="text-xs text-muted-foreground tabular-nums">{i + 1}.</span>
+              <span className="font-medium text-foreground">{w}</span>
             </div>
           ))}
         </div>
@@ -96,10 +96,10 @@ export default function OnboardingPage() {
           {copied ? 'Copied ✓' : 'Copy phrase'}
         </Button>
 
-        <label className="flex items-start gap-3 rounded-xl border border-white/10 bg-white/5 p-3 text-sm text-zinc-300">
+        <label className="flex items-start gap-3 rounded-xl border border-border bg-accent/50 p-3 text-sm text-foreground">
           <input
             type="checkbox"
-            className="mt-0.5 accent-brand-500"
+            className="mt-0.5 accent-primary"
             checked={confirmed}
             onChange={(e) => setConfirmed(e.target.checked)}
           />

@@ -19,9 +19,11 @@ export const settingsService = {
   mfaEnable: (code) => apiPost('/api/auth/mfa/enable', { code }),
   mfaDisable: (code) => apiPost('/api/auth/mfa/disable', { code }),
   mfaBackupCodes: (code) => apiPost('/api/auth/mfa/backup-codes', { code }),
+  mfaVerify: (code) => apiPost('/api/auth/mfa/verify', { code }),
 
   devices: () => apiGet('/api/devices'),
-  removeDevice: (id) => apiDelete(`/api/devices/${id}`)
+  updateDevice: (id, payload) => apiPut(`/api/devices/${id}`, payload),
+  removeDevice: (id) => apiDelete(`/api/devices/${id}`),
 };
 
 export default settingsService;

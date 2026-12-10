@@ -1,12 +1,22 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
+import { User, Mail, Lock, ShieldCheck } from 'lucide-react';
 import { authService } from '../../services/auth.service.js';
 import { useAuthStore } from '../../store/authStore.js';
 import { useUiStore } from '../../store/uiStore.js';
-import Button from '../../components/ui/Button.jsx';
-import Input from '../../components/ui/Input.jsx';
 import GoogleButton from '../../components/ui/GoogleButton.jsx';
+
+const inputCls =
+  'w-full rounded-lg border border-border bg-input py-2.5 pr-4 pl-10 text-sm text-primary placeholder:text-muted-foreground transition-all focus:border-border focus:ring-1 focus:ring-ring focus:outline-none';
+
+function FieldIcon({ children }) {
+  return (
+    <span className="pointer-events-none absolute top-1/2 left-3.5 flex -translate-y-1/2 items-center text-muted-foreground">
+      {children}
+    </span>
+  );
+}
 
 export default function SignupPage() {
   const navigate = useNavigate();
@@ -44,93 +54,142 @@ export default function SignupPage() {
   };
 
   return (
-    <form onSubmit={handleSubmit(onSignup)} className="space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold text-white">Create your account</h2>
-        <p className="text-sm text-zinc-400">Start messaging privately</p>
-      </div>
-
-      <Input
-        id="displayName"
-        label="Display name"
-        placeholder="Alex Rivera"
-        autoComplete="name"
-        error={errors.displayName?.message}
-        {...register('displayName', { required: 'Display name is required', minLength: { value: 2, message: 'At least 2 characters' } })}
-      />
-      <Input
-        id="email"
-        label="Email"
-        type="email"
-        placeholder="you@example.com"
-        autoComplete="email"
-        error={errors.email?.message}
-        {...register('email', {
-          required: 'Email is required',
-          pattern: { value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, message: 'Enter a valid email' }
-        })}
-      />
-      <Input
-        id="username"
-        label="Username"
-        placeholder="alexrivera"
-        autoComplete="username"
-        hint="3–20 characters: letters, numbers, underscores"
-        error={errors.username?.message}
-        {...register('username', {
-          required: 'Username is required',
-          pattern: { value: /^[a-zA-Z0-9_]{3,20}$/, message: '3–20 chars, letters/numbers/underscore' }
-        })}
-      />
-      <Input
-        id="password"
-        label="Password"
-        type="password"
-        placeholder="••••••••"
-        autoComplete="new-password"
-        hint="At least 8 characters, with letters and numbers"
-        error={errors.password?.message}
-        {...register('password', {
-          required: 'Password is required',
-          validate: (v) =>
-            /[A-Za-z]/.test(v) && /[0-9]/.test(v) && v.length >= 8
-              ? true
-              : 'At least 8 characters with letters and numbers'
-        })}
-      />
-      <Input
-        id="confirm"
-        label="Confirm password"
-        type="password"
-        placeholder="••••••••"
-        autoComplete="new-password"
-        error={errors.confirm?.message}
-        {...register('confirm', {
-          required: 'Please confirm your password',
-          validate: (v) => v === getValues('password') || 'Passwords do not match'
-        })}
-      />
-
-      <Button type="submit" loading={isSubmitting} className="w-full">
-        Create account
-      </Button>
-
-      <div className="flex items-center gap-3 py-1">
-        <span className="h-px flex-1 bg-white/10" />
-        <span className="text-xs text-zinc-500">or</span>
-        <span className="h-px flex-1 bg-white/10" />
+    <div className="space-y-6">
+      <div className="space-y-2">
+        <h2 className="font-heading text-2xl font-bold tracking-tight text-primary">Create Account</h2>
+        <p className="text-xs text-muted-foreground">
+          Join Vybe and claim your custom workspace and display handle.
+        </p>
       </div>
 
       <div className={googleLoading ? 'pointer-events-none opacity-50' : ''}>
-        <GoogleButton onToken={onGoogle} label="Sign up with Google" />
+        <GoogleButton onToken={onGoogle} label="Continue with Google" />
       </div>
 
-      <p className="pt-2 text-center text-sm text-zinc-400">
-        Already have an account?{' '}
-        <Link to="/login" className="font-semibold text-brand-400 hover:text-brand-300">
-          Sign in
-        </Link>
-      </p>
-    </form>
+      <div className="my-4 flex items-center gap-3">
+        <span className="h-px flex-1 bg-border" />
+        <span className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase">or</span>
+        <span className="h-px flex-1 bg-border" />
+      </div>
+
+      <form onSubmit={handleSubmit(onSignup)} className="space-y-4">
+        <div className="space-y-1.5">
+          <label className="block text-xs font-semibold text-muted-foreground">Full Name</label>
+          <div className="relative">
+            <FieldIcon><User size={15} /></FieldIcon>
+            <input
+              type="text"
+              required
+              placeholder="Alex Mercer"
+              autoComplete="name"
+              className={inputCls}
+              {...register('displayName', { required: 'Display name is required', minLength: { value: 2, message: 'At least 2 characters' } })}
+            />
+          </div>
+          {errors.displayName && <p className="text-xs text-destructive">{errors.displayName.message}</p>}
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-xs font-semibold text-muted-foreground">Email Address</label>
+          <div className="relative">
+            <FieldIcon><Mail size={15} /></FieldIcon>
+            <input
+              type="email"
+              required
+              placeholder="alex@company.com"
+              autoComplete="email"
+              className={inputCls}
+              {...register('email', {
+                required: 'Email is required',
+                pattern: { value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, message: 'Enter a valid email' }
+              })}
+            />
+          </div>
+          {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-xs font-semibold text-muted-foreground">Username</label>
+          <div className="relative">
+            <FieldIcon><User size={15} /></FieldIcon>
+            <input
+              type="text"
+              required
+              placeholder="alex_mercer"
+              autoComplete="username"
+              className={`${inputCls} pl-10`}
+              {...register('username', {
+                required: 'Username is required',
+                pattern: { value: /^[a-zA-Z0-9_]{3,20}$/, message: '3–20 chars, letters/numbers/underscore' }
+              })}
+            />
+          </div>
+          {errors.username && <p className="text-xs text-destructive">{errors.username.message}</p>}
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-xs font-semibold text-muted-foreground">Choose Password</label>
+          <div className="relative">
+            <FieldIcon><Lock size={15} /></FieldIcon>
+            <input
+              type="password"
+              required
+              placeholder="Min. 8 characters"
+              autoComplete="new-password"
+              className={inputCls}
+              {...register('password', {
+                required: 'Password is required',
+                validate: (v) =>
+                  /[A-Za-z]/.test(v) && /[0-9]/.test(v) && v.length >= 8
+                    ? true
+                    : 'At least 8 characters with letters and numbers'
+              })}
+            />
+          </div>
+          {errors.password && <p className="text-xs text-destructive">{errors.password.message}</p>}
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-xs font-semibold text-muted-foreground">Confirm Password</label>
+          <div className="relative">
+            <FieldIcon><Lock size={15} /></FieldIcon>
+            <input
+              type="password"
+              required
+              placeholder="Repeat your password"
+              autoComplete="new-password"
+              className={inputCls}
+              {...register('confirm', {
+                required: 'Please confirm your password',
+                validate: (v) => v === getValues('password') || 'Passwords do not match'
+              })}
+            />
+          </div>
+          {errors.confirm && <p className="text-xs text-destructive">{errors.confirm.message}</p>}
+        </div>
+
+        <div className="text-xs leading-relaxed text-muted-foreground">
+          By signing up, you agree to our{' '}
+          <Link to="/login" className="text-primary hover:underline">Terms of Service</Link> and{' '}
+          <Link to="/login" className="text-primary hover:underline">Privacy Policy</Link>.
+        </div>
+
+        <button
+          type="submit"
+          disabled={isSubmitting}
+          className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition-all hover:opacity-90 active:scale-[0.99] disabled:opacity-50"
+        >
+          <span>{isSubmitting ? 'Creating account…' : 'Generate Cryptographic Profile'}</span>
+          <ShieldCheck size={16} />
+        </button>
+      </form>
+
+      <div className="pt-2 text-center">
+        <p className="text-xs text-muted-foreground">
+          Already have an account?{' '}
+          <Link to="/login" className="font-semibold text-primary hover:underline">Sign In</Link>
+        </p>
+      </div>
+    </div>
   );
 }

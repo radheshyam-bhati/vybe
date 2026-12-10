@@ -13,8 +13,8 @@ export function BootGate({ children }) {
 
   if (status === 'loading') {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-4 bg-zinc-950">
-        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-600 text-2xl font-black text-white">
+      <div className="flex h-full flex-col items-center justify-center gap-4 bg-background">
+        <div className="flex h-14 w-14 items-center justify-center rounded-lg bg-primary text-2xl font-black text-primary-foreground">
           V
         </div>
         <Spinner size="lg" />

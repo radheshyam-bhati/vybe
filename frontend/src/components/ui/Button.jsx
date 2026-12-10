@@ -1,11 +1,11 @@
 const variants = {
   primary:
-    'bg-brand-600 text-white hover:bg-brand-500 active:bg-brand-700 shadow-sm shadow-brand-950/40',
+    'bg-primary text-primary-foreground hover:opacity-90 shadow-sm',
   secondary:
-    'bg-white/10 text-zinc-100 hover:bg-white/15 border border-white/10',
-  ghost: 'text-zinc-300 hover:text-white hover:bg-white/10',
-  danger: 'bg-red-600 text-white hover:bg-red-500',
-  outline: 'border border-brand-500/60 text-brand-300 hover:bg-brand-500/10'
+    'bg-secondary text-foreground border border-border hover:bg-accent',
+  ghost: 'text-muted-foreground hover:text-foreground hover:bg-accent',
+  danger: 'bg-destructive text-destructive-foreground hover:opacity-90',
+  outline: 'border border-border text-foreground hover:bg-accent'
 };
 
 const sizes = {
@@ -25,7 +25,7 @@ export default function Button({
 }) {
   return (
     <button
-      className={`inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-all duration-150 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/70 ${variants[variant]} ${sizes[size]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-all duration-150 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-1 focus-visible:ring-ring ${variants[variant]} ${sizes[size]} ${className}`}
       disabled={disabled || loading}
       {...props}
     >

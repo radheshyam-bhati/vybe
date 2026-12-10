@@ -3,7 +3,7 @@
  * Handles service worker registration, push subscription, and call notifications
  */
 
-import { apiPost } from './api.js';
+import { apiGet, apiPost } from './api.js';
 import { useAuthStore } from '../store/authStore.js';
 import { useUiStore } from '../store/uiStore.js';
 
@@ -15,7 +15,21 @@ let vapidPublicKey = null;
  * @param {string} publicKey - VAPID public key from backend
  */
 export async function initPushNotifications(publicKey) {
-  vapidPublicKey = publicKey;
+  // Fall back to the backend's VAPID public key when none was injected.
+  if (!publicKey) {
+    try {
+      const res = await apiGet('/api/push/notification/vapid-key');
+      publicKey = res?.publicKey || res?.data?.publicKey || null;
+    } catch {
+      try {
+        const res = await apiGet('/api/push/vapid-public-key');
+        publicKey = res?.data?.publicKey || res?.publicKey || null;
+      } catch {
+        publicKey = null;
+      }
+    }
+  }
+  vapidPublicKey = publicKey || null;
 
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
     console.warn('[Push] Service Worker or Push API not supported');
@@ -68,7 +82,16 @@ export async function subscribeToPush() {
   }
 
   if (!vapidPublicKey) {
-    throw new Error('VAPID public key not set');
+    // Lazy-fetch the VAPID key if init didn't run or the key wasn't injected.
+    try {
+      const res = await apiGet('/api/push/notification/vapid-key');
+      vapidPublicKey = res?.publicKey || res?.data?.publicKey || null;
+    } catch {
+      /* fall through to the error below */
+    }
+    if (!vapidPublicKey) {
+      throw new Error('Push notifications are not configured on this server');
+    }
   }
 
   try {
@@ -141,7 +164,7 @@ async function sendSubscriptionToServer(subscription) {
     const user = useAuthStore.getState().user;
     if (!user) return;
 
-    await apiPost('/api/push/subscribe', {
+    await apiPost('/api/push/notification/subscribe', {
       subscription: {
         endpoint: subscription.endpoint,
         keys: {
@@ -161,7 +184,7 @@ async function sendSubscriptionToServer(subscription) {
  */
 async function sendUnsubscribeToServer(subscription) {
   try {
-    await apiPost('/api/push/unsubscribe', {
+    await apiPost('/api/push/notification/unsubscribe', {
       endpoint: subscription.endpoint,
     });
   } catch (err) {
@@ -347,10 +370,27 @@ export function getNotificationPermission() {
   return Notification.permission;
 }
 
+/**
+ * Ask the backend to send a test push to the current user's subscriptions.
+ */
+export async function sendTestPush() {
+  try {
+    const res = await apiPost('/api/push/notification/test', {
+      title: 'Vybe test',
+      body: 'Push notifications are working.',
+      tag: 'test'
+    });
+    return res?.data || res || { success: true };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+}
+
 export default {
   initPushNotifications,
   subscribeToPush,
   unsubscribeFromPush,
+  sendTestPush,
   getPushSubscription,
   isSubscribed,
   showLocalNotification,
