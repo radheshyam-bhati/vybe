@@ -85,6 +85,8 @@ services:
         value: "6379"
       - key: REDIS_PASSWORD
         sync: false
+      - key: REDIS_SSL
+        value: "true"
       # TURN Server (Metered.ca free tier: 500MB/month)
       # Sign up at https://metered.ca to get credentials
       - key: TURN_URL
@@ -140,6 +142,8 @@ services:
         value: "6379"
       - key: REDIS_PASSWORD
         sync: false
+      - key: REDIS_SSL
+        value: "true"
 
 databases:
   - name: vybe-db

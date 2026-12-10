@@ -28,6 +28,8 @@ spring:
     host: ${REDIS_HOST:localhost}
     port: ${REDIS_PORT:6379}
     password: ${REDIS_PASSWORD:}
+    ssl:
+      enabled: ${REDIS_SSL:false}
     timeout: ${REDIS_TIMEOUT:2000}
     lettuce:
       pool:

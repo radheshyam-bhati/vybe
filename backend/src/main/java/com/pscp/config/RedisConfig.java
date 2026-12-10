@@ -36,6 +36,9 @@ public class RedisConfig {
         @Value("${spring.redis.password:}")
         private String redisPassword;
 
+        @Value("${spring.redis.ssl.enabled:false}")
+        private boolean redisSsl;
+
         @Value("${spring.redis.timeout:2000}")
         private int redisTimeout;
 
@@ -63,12 +66,15 @@ public class RedisConfig {
                         redisConfig.setPassword(redisPassword);
                 }
 
-                LettuceClientConfiguration clientConfig = LettucePoolingClientConfiguration.builder()
-                                .poolConfig(poolConfig())
-                                .commandTimeout(Duration.ofMillis(redisTimeout))
-                                .build();
+                LettucePoolingClientConfiguration.LettucePoolingClientConfigurationBuilder clientBuilder =
+                                LettucePoolingClientConfiguration.builder()
+                                                .poolConfig(poolConfig())
+                                                .commandTimeout(Duration.ofMillis(redisTimeout));
+                if (redisSsl || (redisHost != null && redisHost.endsWith(".upstash.io"))) {
+                        clientBuilder.useSsl();
+                }
 
-                return new LettuceConnectionFactory(redisConfig, clientConfig);
+                return new LettuceConnectionFactory(redisConfig, clientBuilder.build());
         }
 
         @Bean
