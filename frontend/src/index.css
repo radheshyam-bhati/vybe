@@ -8,28 +8,28 @@
   --font-heading: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Vybe Midnight-Slate & Trust-Blue Dark Theme (FaceTime / Zoom / Linear inspired) */
-  --color-background: #0b1120;
-  --color-foreground: #f8fafc;
-  --color-card: #111b2e;
-  --color-card-foreground: #f8fafc;
-  --color-popover: #111b2e;
-  --color-popover-foreground: #f8fafc;
-  --color-primary: #f8fafc;
-  --color-primary-foreground: #0b1120;
-  --color-secondary: #0f172a;
+  /* Vybe Deep-Charcoal & Elevated-Slate Dark Theme */
+  --color-background: #090e18;
+  --color-foreground: #f1f5f9;
+  --color-card: #111c2e;
+  --color-card-foreground: #f1f5f9;
+  --color-popover: #111c2e;
+  --color-popover-foreground: #f1f5f9;
+  --color-primary: #4f8cff;
+  --color-primary-foreground: #ffffff;
+  --color-secondary: #0d1422;
   --color-secondary-foreground: #cbd5e1;
   --color-tertiary: #e2e8f0;
   --color-tertiary-foreground: #475569;
-  --color-muted: #17223b;
+  --color-muted: #17243a;
   --color-muted-foreground: #94a3b8;
-  --color-accent: #1e293b;
-  --color-accent-foreground: #f8fafc;
-  --color-destructive: #ef4444;
+  --color-accent: #17243a;
+  --color-accent-foreground: #f1f5f9;
+  --color-destructive: #f06464;
   --color-destructive-foreground: #ffffff;
-  --color-border: #1e2e4a;
-  --color-input: #142038;
-  --color-ring: #3b82f6;
+  --color-border: #26364f;
+  --color-input: #0f1829;
+  --color-ring: #4f8cff;
 
   /* Trust Blue & Live Emerald brand ramp */
   --color-brand-50: #eff6ff;
@@ -143,21 +143,21 @@ body {
    Crisp alabaster-slate canvas (#f4f7fb) with elevated pure-white cards
    (#ffffff) and deep navy ink (#0f172a) for zero-glare daytime legibility. */
 .light {
-  --color-background: #f4f7fb;
+  --color-background: #f5f7fb;
   --color-foreground: #0f172a;
   --color-card: #ffffff;
   --color-card-foreground: #0f172a;
   --color-popover: #ffffff;
   --color-popover-foreground: #0f172a;
-  --color-primary: #0f172a;
+  --color-primary: #2563eb;
   --color-primary-foreground: #ffffff;
-  --color-secondary: #ebf0f7;
+  --color-secondary: #edf2f8;
   --color-secondary-foreground: #475569;
   --color-tertiary: #cbd5e1;
   --color-tertiary-foreground: #334155;
-  --color-muted: #e2e8f0;
+  --color-muted: #e5ebf4;
   --color-muted-foreground: #64748b;
-  --color-accent: #e8effa;
+  --color-accent: #eef3fb;
   --color-accent-foreground: #0f172a;
   --color-destructive: #dc2626;
   --color-destructive-foreground: #ffffff;
@@ -170,4 +170,128 @@ body {
   background-image:
     radial-gradient(ellipse 80% 50% at 15% -10%, rgba(37, 99, 235, 0.08), transparent 60%),
     radial-gradient(ellipse 60% 45% at 85% 110%, rgba(16, 185, 129, 0.06), transparent 55%);
+}
+
+/* ── Auth Showcase Motion System (GPU-composited transforms & opacity) ── */
+@keyframes vybe-float-slow {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -8px, 0); }
+}
+
+@keyframes vybe-float-alt {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, 7px, 0); }
+}
+
+@keyframes vybe-dash-flow {
+  to { stroke-dashoffset: -28; }
+}
+
+@keyframes vybe-wave-bar {
+  0%, 100% { transform: scaleY(0.28); opacity: 0.55; }
+  50% { transform: scaleY(1); opacity: 1; }
+}
+
+@keyframes vybe-orb-drift {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(18px, -14px, 0) scale(1.05); }
+}
+
+@keyframes vybe-orbit-slow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes vybe-orbit-reverse {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+@keyframes vybe-sonar {
+  0% { transform: scale(0.85); opacity: 0.65; }
+  100% { transform: scale(1.85); opacity: 0; }
+}
+
+@keyframes vybe-core-breathe {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(0, -4px, 0) scale(1.04); }
+}
+
+@keyframes vybe-card-enter {
+  from { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.97); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes vybe-shield-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(34, 197, 139, 0.25); }
+  50% { box-shadow: 0 0 18px 2px rgba(34, 197, 139, 0.35); }
+}
+
+.vybe-core-breathe {
+  animation: vybe-core-breathe 4.5s ease-in-out infinite;
+}
+
+.vybe-shield-glow {
+  animation: vybe-shield-glow 3.2s ease-in-out infinite;
+}
+
+.vybe-enter {
+  animation: vybe-card-enter 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.vybe-float-slow {
+  animation: vybe-float-slow 5.5s ease-in-out infinite;
+}
+
+.vybe-float-alt {
+  animation: vybe-float-alt 6.5s ease-in-out infinite;
+}
+
+.vybe-dash-flow {
+  stroke-dasharray: 6 8;
+  animation: vybe-dash-flow 2.2s linear infinite;
+}
+
+.vybe-wave-bar {
+  transform-origin: center;
+  animation: vybe-wave-bar 1.15s ease-in-out infinite;
+}
+
+.vybe-orb-drift {
+  animation: vybe-orb-drift 12s ease-in-out infinite;
+}
+
+.vybe-orbit-slow {
+  animation: vybe-orbit-slow 22s linear infinite;
+}
+
+.vybe-orbit-reverse {
+  animation: vybe-orbit-reverse 16s linear infinite;
+}
+
+.vybe-sonar {
+  animation: vybe-sonar 2.8s cubic-bezier(0.2, 0.7, 0.4, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vybe-float-slow,
+  .vybe-float-alt,
+  .vybe-dash-flow,
+  .vybe-wave-bar,
+  .vybe-orb-drift,
+  .vybe-orbit-slow,
+  .vybe-orbit-reverse,
+  .vybe-sonar,
+  .vybe-core-breathe,
+  .vybe-shield-glow,
+  .vybe-enter,
+  .animate-pulse,
+  .animate-fade-in,
+  .animate-slide-up {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+  .vybe-particle {
+    display: none;
+  }
 }

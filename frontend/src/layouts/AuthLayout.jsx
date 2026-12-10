@@ -1,116 +1,85 @@
-import { Link, Outlet } from 'react-router-dom';
-import {
-  Zap,
-  ArrowRight,
-  Shield,
-  Activity,
-  Monitor,
-  Check
-} from 'lucide-react';
+import { Link, Outlet, useLocation } from 'react-router-dom';
+import { Zap, Sun, Moon, ArrowRight } from 'lucide-react';
+import { useThemeStore } from '../store/themeStore.js';
+import VybeHeroShowcase from '../components/auth/VybeHeroShowcase.jsx';
 
 /**
- * Split-screen auth shell matching the approved preview: minimal top bar,
- * brand pitch on the left (desktop), form card on the right, footer.
+ * Split-screen animated auth shell:
+ * - Atmospheric layered background (dark & light)
+ * - Clean minimalist header with theme toggle & auth route switch
+ * - Animated VYBE communication showcase on the left (desktop/tablet)
+ * - Elevated glassmorphism form card on the right
  */
 export default function AuthLayout() {
+  const { pathname } = useLocation();
+  const resolvedTheme = useThemeStore((s) => s.resolvedTheme);
+  const toggleTheme = useThemeStore((s) => s.toggle);
+  const isSignup = pathname.startsWith('/signup');
+
   return (
-    <div className="flex min-h-full w-full flex-col overflow-x-hidden bg-background font-sans text-foreground antialiased">
+    <div className="relative flex min-h-dvh w-full flex-col overflow-x-hidden bg-background font-sans text-foreground antialiased lg:h-dvh lg:overflow-hidden">
+      {/* Multi-layered Atmospheric Depth Background (zero pink/violet) */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
+        <div
+          className="absolute inset-0 opacity-[0.03] dark:opacity-[0.05]"
+          style={{
+            backgroundImage:
+              'linear-gradient(to right, currentColor 1px, transparent 1px), linear-gradient(to bottom, currentColor 1px, transparent 1px)',
+            backgroundSize: '56px 56px',
+          }}
+        />
+        <div className="vybe-orb-drift absolute -top-36 -left-24 h-[460px] w-[460px] rounded-full bg-blue-500/14 blur-3xl dark:bg-blue-500/20" />
+        <div className="vybe-orb-drift absolute top-1/3 -right-28 h-[420px] w-[420px] rounded-full bg-sky-500/12 blur-3xl [animation-delay:3s] dark:bg-sky-500/14" />
+        <div className="vybe-orb-drift absolute -bottom-36 left-1/3 h-[380px] w-[380px] rounded-full bg-emerald-500/8 blur-3xl [animation-delay:6s]" />
+      </div>
+
       {/* Top Minimalist Header */}
-      <header className="sticky top-0 z-50 flex w-full items-center justify-between border-b border-border bg-secondary/80 px-6 py-4 backdrop-blur-md">
+      <header className="sticky top-0 z-50 flex w-full shrink-0 items-center justify-between border-b border-border/80 bg-secondary/75 px-4 py-2.5 backdrop-blur-xl sm:px-6">
         <Link to="/login" className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white shadow-lg shadow-brand-600/25">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-600 text-white shadow-md shadow-blue-600/25">
             <Zap size={18} strokeWidth={2.5} />
           </div>
-          <div className="flex items-center">
-            <span className="font-heading text-lg font-bold tracking-tight text-primary">VYBE</span>
-            <span className="ml-1.5 rounded-full border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-              v1.2.0-PROD
+          <div className="flex items-center gap-2">
+            <span className="font-heading text-lg font-bold tracking-tight text-foreground">VYBE</span>
+            <span className="hidden rounded-full border border-border bg-card px-2 py-0.5 text-[10px] font-medium text-muted-foreground sm:inline-block">
+              Encrypted Workspace
             </span>
           </div>
         </Link>
-        <div className="flex items-center gap-4">
-          <Link
-            to="/"
-            className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-primary"
+
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} mode`}
+            title={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} mode`}
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           >
-            <span>Bypass to App</span>
-            <ArrowRight size={14} />
+            {resolvedTheme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+          </button>
+
+          <Link
+            to={isSignup ? '/login' : '/signup'}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 text-xs font-semibold text-foreground transition-colors hover:bg-accent"
+          >
+            <span>{isSignup ? 'Sign In' : 'Create Account'}</span>
+            <ArrowRight size={13} />
           </Link>
         </div>
       </header>
 
       {/* Main Content Grid */}
-      <main className="mx-auto flex w-full max-w-7xl flex-1 items-center justify-center px-4 py-12 md:px-8">
-        <div className="grid w-full grid-cols-1 items-center gap-12 lg:grid-cols-12">
-          {/* Left Column: Premium Brand Pitch */}
-          <div className="hidden space-y-8 lg:col-span-6 lg:block">
-            <div className="space-y-4">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-3 py-1 text-xs font-medium text-primary">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-                End-to-End Encrypted Network
-              </span>
-              <h1 className="font-heading text-4xl font-extrabold leading-tight tracking-tight text-primary text-balance md:text-5xl">
-                The Secure Space for High-Fidelity Communication
-              </h1>
-              <p className="max-w-lg text-base text-pretty text-muted-foreground">
-                Experience ultra-low latency calls, zero-knowledge encrypted workspaces, and
-                crystal-clear screen sharing. Designed for teams who demand privacy and speed.
-              </p>
-            </div>
-
-            <div className="space-y-4 border-t border-border pt-8">
-              <div className="flex items-start gap-4">
-                <div className="rounded-lg border border-border bg-card p-2.5 text-primary">
-                  <Shield size={20} />
-                </div>
-                <div>
-                  <h3 className="text-sm font-semibold text-primary">Zero-Knowledge Cryptography</h3>
-                  <p className="text-xs text-muted-foreground">
-                    Every chat session and video call is sealed with dynamic, decentralized keys.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-4">
-                <div className="rounded-lg border border-border bg-card p-2.5 text-primary">
-                  <Activity size={20} />
-                </div>
-                <div>
-                  <h3 className="text-sm font-semibold text-primary">High-Performance Engine</h3>
-                  <p className="text-xs text-muted-foreground">
-                    Sub-100ms global latency powered by distributed WebRTC & LiveKit routing nodes.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-4">
-                <div className="rounded-lg border border-border bg-card p-2.5 text-primary">
-                  <Monitor size={20} />
-                </div>
-                <div>
-                  <h3 className="text-sm font-semibold text-primary">Multi-Device Synergy</h3>
-                  <p className="text-xs text-muted-foreground">
-                    Fluid state preservation across web, desktop, and mobile companion views.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-6 text-xs text-muted-foreground">
-              <span className="flex items-center gap-1.5">
-                <Check size={14} className="text-emerald-500" /> End-to-end encrypted by default
-              </span>
-              <span className="flex items-center gap-1.5">
-                <Check size={14} className="text-emerald-500" /> Self-hostable infrastructure
-              </span>
-            </div>
+      <main className="relative z-10 mx-auto flex min-h-0 w-full max-w-7xl flex-1 items-center justify-center px-4 py-4 sm:px-6 lg:px-8 lg:py-4">
+        <div className="grid w-full grid-cols-1 items-center gap-6 lg:grid-cols-12 lg:gap-10">
+          {/* Left Column: Animated Communication Showcase */}
+          <div className="order-2 lg:order-1 lg:col-span-7">
+            <VybeHeroShowcase />
           </div>
 
-          {/* Right Column: Interactive Forms Wrapper */}
-          <div className="flex justify-center lg:col-span-6">
-            <div className="relative w-full max-w-md overflow-hidden rounded-2xl border border-border bg-card/95 p-8 shadow-2xl shadow-brand-950/20 backdrop-blur-xl">
-              {/* Inner Glow Accent */}
-              <div className="absolute top-0 right-0 left-0 h-px bg-gradient-to-r from-transparent via-brand-500/40 to-transparent" />
+          {/* Right Column: Interactive Auth Card */}
+          <div className="order-1 flex justify-center lg:order-2 lg:col-span-5">
+            <div className="relative w-full max-w-md overflow-hidden rounded-3xl border border-border bg-card/95 p-5 shadow-2xl shadow-black/15 backdrop-blur-xl transition-all duration-300 hover:border-blue-500/35 hover:shadow-blue-500/10 sm:p-6 dark:shadow-black/50">
+              <div className="absolute top-0 right-0 left-0 h-px bg-gradient-to-r from-transparent via-primary/50 to-transparent" />
               <Outlet />
             </div>
           </div>
@@ -118,12 +87,12 @@ export default function AuthLayout() {
       </main>
 
       {/* Footer */}
-      <footer className="mt-auto border-t border-border bg-secondary/30 px-8 py-6 text-center text-xs text-muted-foreground">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 sm:flex-row">
-          <p>© 2025 Vybe Technologies Inc. All rights reserved.</p>
+      <footer className="relative z-10 mt-auto shrink-0 border-t border-border/80 bg-secondary/40 px-6 py-3 text-center text-xs text-muted-foreground backdrop-blur-sm">
+        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 sm:flex-row">
+          <p>© {new Date().getFullYear()} Vybe Technologies. All rights reserved.</p>
           <div className="flex items-center gap-6">
-            <Link to="/login" className="transition-colors hover:text-primary">Privacy Policy</Link>
-            <Link to="/login" className="transition-colors hover:text-primary">Terms of Service</Link>
+            <Link to="/login" className="transition-colors hover:text-foreground">Privacy Policy</Link>
+            <Link to="/login" className="transition-colors hover:text-foreground">Terms of Service</Link>
           </div>
         </div>
       </footer>

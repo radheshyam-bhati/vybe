@@ -25,7 +25,7 @@ function FieldIcon({ children }) {
 }
 
 const inputCls =
-  'w-full rounded-lg border border-border bg-input py-2.5 pr-4 pl-10 text-sm text-primary placeholder:text-muted-foreground transition-all focus:border-border focus:ring-1 focus:ring-ring focus:outline-none';
+  'h-10 w-full rounded-xl border border-border bg-input pr-4 pl-10 text-sm text-foreground placeholder:text-muted-foreground transition-all duration-200 hover:border-blue-500/40 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/15 focus:outline-none';
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -131,7 +131,7 @@ export default function LoginPage() {
         </div>
 
         {error && (
-          <div role="alert" className="rounded-lg border border-destructive/40 bg-red-950/60 px-3 py-2 text-xs text-red-200">
+          <div role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive">
             {error}
           </div>
         )}
@@ -235,16 +235,16 @@ export default function LoginPage() {
 
   /* ---------- Sign in ---------- */
   return (
-    <div className="space-y-6">
-      <div className="space-y-2">
-        <h2 className="font-heading text-2xl font-bold tracking-tight text-primary">Sign In</h2>
+    <div className="space-y-4">
+      <div className="space-y-1">
+        <h2 className="font-heading text-xl font-bold tracking-tight text-primary">Sign In</h2>
         <p className="text-xs text-muted-foreground">
           Welcome back. Enter your credentials to access your secure workspace.
         </p>
       </div>
 
       {error && (
-        <div role="alert" className="rounded-lg border border-destructive/40 bg-red-950/60 px-3 py-2 text-xs text-red-200">
+        <div role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive">
           {error}
         </div>
       )}
@@ -259,14 +259,14 @@ export default function LoginPage() {
           type="button"
           onClick={onPasskey}
           disabled={passkeyLoading}
-          className="flex w-full items-center justify-center gap-2 rounded-lg border border-border bg-secondary px-4 py-2.5 text-sm font-semibold text-primary transition-all hover:bg-accent active:scale-[0.99] disabled:opacity-50"
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm font-semibold text-primary transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-500/40 hover:bg-accent active:translate-y-0 disabled:opacity-50"
         >
           <Fingerprint size={16} />
           <span>{passkeyLoading ? 'Waiting for passkey…' : 'Sign in with a passkey'}</span>
         </button>
       )}
 
-      <div className="my-4 flex items-center gap-3">
+      <div className="my-2.5 flex items-center gap-3">
         <span className="h-px flex-1 bg-border" />
         <span className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
           or email credentials
@@ -274,7 +274,7 @@ export default function LoginPage() {
         <span className="h-px flex-1 bg-border" />
       </div>
 
-      <form onSubmit={handleSubmit(onLogin)} className="space-y-4">
+      <form onSubmit={handleSubmit(onLogin)} className="space-y-3">
         <div className="space-y-1.5">
           <label className="block text-xs font-semibold text-muted-foreground">Workspace Email</label>
           <div className="relative">
@@ -327,7 +327,7 @@ export default function LoginPage() {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 py-3 text-sm font-semibold text-white shadow-md shadow-brand-600/25 transition-all hover:bg-brand-500 active:scale-[0.99] disabled:opacity-50"
+          className="flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-md shadow-primary/25 transition-all duration-200 hover:-translate-y-0.5 hover:opacity-95 hover:shadow-lg hover:shadow-primary/30 active:translate-y-0 disabled:opacity-50"
         >
           <span>{isSubmitting ? 'Signing in…' : 'Sign In to Workspace'}</span>
           <ArrowRight size={16} />
