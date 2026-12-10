@@ -46,7 +46,9 @@ export default function MeetingJoinPage() {
         type: 'meeting',
         direction: 'outgoing',
         peerId: meeting.id,
-        peerName: meeting.title
+        peerName: meeting.title,
+        creatorId: meeting.creatorId,
+        joinUrl: meeting.joinUrl || `/meeting/${token}`
       });
       navigate('/');
     } catch (e) {

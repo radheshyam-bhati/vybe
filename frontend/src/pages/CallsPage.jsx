@@ -363,6 +363,8 @@ export default function CallsPage() {
         direction: 'outgoing',
         peerId: meeting.id,
         peerName: meeting.title,
+        creatorId: meeting.creatorId,
+        joinUrl: meeting.joinUrl,
       });
     } catch (e) {
       toast(e.message || 'Could not join the meeting', 'error');
