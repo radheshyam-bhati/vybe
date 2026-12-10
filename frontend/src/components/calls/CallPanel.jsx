@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import {
   Mic,
   MicOff,
@@ -17,6 +17,16 @@ import {
   Minimize2,
   Crown,
   X,
+  PanelRightClose,
+  PanelRightOpen,
+  ChevronDown,
+  ChevronUp,
+  MoreHorizontal,
+  LayoutGrid,
+  Presentation,
+  Eye,
+  EyeOff,
+  Signal,
 } from 'lucide-react';
 import { useCallStore } from '../../store/callStore.js';
 import { useAuthStore } from '../../store/authStore.js';
@@ -51,6 +61,42 @@ function VideoElementHost({ element, className = '', muted = false }) {
   return <div ref={hostRef} className="h-full w-full" />;
 }
 
+function ConnectionBadge({ quality }) {
+  if (quality == null) return null;
+  // LiveKit ConnectionQuality: 0=Unknown, 1=Poor, 2=Good, 3=Excellent (or enum)
+  const label =
+    quality === 3 || quality === 'excellent'
+      ? 'Excellent'
+      : quality === 2 || quality === 'good'
+      ? 'Good'
+      : quality === 1 || quality === 'poor'
+      ? 'Poor'
+      : 'Fair';
+  const color =
+    label === 'Excellent' || label === 'Good'
+      ? 'text-emerald-500'
+      : label === 'Poor'
+      ? 'text-destructive'
+      : 'text-amber-500';
+  return (
+    <span title={`Connection: ${label}`} className={`inline-flex items-center ${color}`}>
+      <Signal size={12} />
+    </span>
+  );
+}
+
+const PREF_KEY = (callId) => `vybe.meeting.ui.${callId || 'default'}`;
+
+function loadUiPrefs(callId) {
+  try {
+    const raw = sessionStorage.getItem(PREF_KEY(callId));
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
 export default function CallPanel() {
   const activeCall = useCallStore((s) => s.activeCall);
   const connected = useCallStore((s) => s.connected);
@@ -58,20 +104,45 @@ export default function CallPanel() {
   const videoOff = useCallStore((s) => s.videoOff);
   const screenShare = useCallStore((s) => s.screenShare);
   const participantCount = useCallStore((s) => s.participantCount);
+  const showScreenShareControls = useCallStore((s) => s.showScreenShareControls);
   const user = useAuthStore((s) => s.user);
   const toast = useUiStore((s) => s.toast);
 
   const localRef = useRef(null);
   const stageRef = useRef(null);
-  const [cameraElements, setCameraElements] = useState(() => new Map()); // sid -> HTMLVideoElement
-  const [screenShares, setScreenShares] = useState([]); // [{ sid, name, element, isLocal }]
+  const autoHideTimerRef = useRef(null);
+  const preImmersivePrefsRef = useRef({ sidebarVisible: true, toolbarVisible: true });
+
+  const [cameraElements, setCameraElements] = useState(() => new Map());
+  const [screenShares, setScreenShares] = useState([]);
   const [participants, setParticipants] = useState(() => mediaService.getParticipantSnapshots());
   const [elapsed, setElapsed] = useState(0);
+
+  // Independent UI visibility states
+  const [sidebarVisible, setSidebarVisible] = useState(() => {
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) return false;
+    return loadUiPrefs(activeCall?.callId)?.sidebarVisible ?? true;
+  });
+  const [toolbarVisible, setToolbarVisible] = useState(
+    () => loadUiPrefs(activeCall?.callId)?.toolbarVisible ?? true
+  );
+  const [autoHideEnabled, setAutoHideEnabled] = useState(
+    () => loadUiPrefs(activeCall?.callId)?.autoHideEnabled ?? false
+  );
+  const [autoHidden, setAutoHidden] = useState(false);
+
+  // Presentation layout controls
+  const [viewModeOverride, setViewModeOverride] = useState('auto'); // 'auto' | 'grid'
+  const [showThumbnails, setShowThumbnails] = useState(true);
+  const [presentationExpanded, setPresentationExpanded] = useState(false);
+  const [immersiveMode, setImmersiveMode] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  // Modals & Drawers
   const [showDevices, setShowDevices] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
-  const [showParticipants, setShowParticipants] = useState(true);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [confirmEndAll, setConfirmEndAll] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
   const [meetingMeta, setMeetingMeta] = useState({ creatorId: null, joinUrl: null });
 
   // Remote control
@@ -82,7 +153,20 @@ export default function CallPanel() {
   const clearRCSession = useCallStore((s) => s.clearRemoteControlSession);
   const setIncomingRCRequest = useCallStore((s) => s.setIncomingRemoteControlRequest);
 
-  // Hydrate meeting metadata (creatorId, joinUrl) if not already on activeCall
+  // Persist UI preferences for the active meeting
+  useEffect(() => {
+    if (!activeCall?.callId) return;
+    try {
+      sessionStorage.setItem(
+        PREF_KEY(activeCall.callId),
+        JSON.stringify({ sidebarVisible, toolbarVisible, autoHideEnabled })
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [activeCall?.callId, sidebarVisible, toolbarVisible, autoHideEnabled]);
+
+  // Hydrate meeting metadata (creatorId, joinUrl)
   useEffect(() => {
     if (!activeCall || activeCall.type !== 'meeting' || !activeCall.callId) {
       setMeetingMeta({ creatorId: null, joinUrl: null });
@@ -114,6 +198,31 @@ export default function CallPanel() {
     return () => clearInterval(iv);
   }, [activeCall]);
 
+  // Auto-hide bottom toolbar on inactivity when enabled (never while dialogs/menus are open)
+  const hasBlockingDialog =
+    showDevices ||
+    showInviteModal ||
+    showMoreMenu ||
+    confirmEndAll ||
+    showScreenShareControls ||
+    !!incomingRCRequest;
+
+  const resetAutoHideTimer = useCallback(() => {
+    if (autoHideTimerRef.current) clearTimeout(autoHideTimerRef.current);
+    setAutoHidden(false);
+    if (!autoHideEnabled || !toolbarVisible || hasBlockingDialog) return;
+    autoHideTimerRef.current = setTimeout(() => {
+      setAutoHidden(true);
+    }, 4000);
+  }, [autoHideEnabled, toolbarVisible, hasBlockingDialog]);
+
+  useEffect(() => {
+    resetAutoHideTimer();
+    return () => {
+      if (autoHideTimerRef.current) clearTimeout(autoHideTimerRef.current);
+    };
+  }, [resetAutoHideTimer]);
+
   // Subscribe to media events
   useEffect(() => {
     const unsub = onMediaEvent((event, payload) => {
@@ -135,6 +244,7 @@ export default function CallPanel() {
             ...prev.filter((s) => s.sid !== sid),
             { sid, name, element: payload.element, isLocal: false },
           ]);
+          setViewModeOverride('auto');
         } else if (payload.kind === 'video') {
           setCameraElements((prev) => {
             const next = new Map(prev);
@@ -160,6 +270,7 @@ export default function CallPanel() {
           ...prev.filter((s) => !s.isLocal),
           { sid: 'local-screen', name: 'You (Screen)', element: payload.element, isLocal: true },
         ]);
+        setViewModeOverride('auto');
       }
       if (event === 'local-track-unpublished' && payload.source === 'screen_share') {
         setScreenShares((prev) => prev.filter((s) => !s.isLocal));
@@ -182,13 +293,19 @@ export default function CallPanel() {
     return unsub;
   }, [toast]);
 
-  // Initialize remote control manager and handle signaling
+  // Reset presentation overrides cleanly when all screen shares end
+  useEffect(() => {
+    if (screenShares.length === 0) {
+      setViewModeOverride('auto');
+      setPresentationExpanded(false);
+    }
+  }, [screenShares.length]);
+
+  // Initialize remote control manager and signaling
   useEffect(() => {
     if (!connected) return;
-
     const room = mediaService.getRoom();
     const signaling = mediaService.getSignaling?.() || window.vybeSignaling;
-
     if (!room || !signaling) return;
 
     rcManagerRef.current = createRemoteControlManager(room, signaling);
@@ -239,11 +356,7 @@ export default function CallPanel() {
         targetName: isTarget ? 'You' : session.targetName,
       });
     });
-
-    const unsubEnded = rcManagerRef.current.on('session-ended', () => {
-      clearRCSession();
-    });
-
+    const unsubEnded = rcManagerRef.current.on('session-ended', () => clearRCSession());
     const unsubConnectionLost = rcManagerRef.current.on('connection-lost', () => {
       toast('Remote control connection lost', 'error');
       clearRCSession();
@@ -260,7 +373,11 @@ export default function CallPanel() {
     };
   }, [connected, setIncomingRCRequest, setRCSession, clearRCSession, toast]);
 
-  // Attach local camera video when video is on
+  const activeScreenShare = screenShares[0] || null;
+  const isPresenting = !!activeScreenShare && viewModeOverride !== 'grid';
+  const remoteParticipants = participants.filter((p) => !p.isLocal);
+
+  // Re-attach local camera preview whenever layout mode changes (never drops track!)
   useEffect(() => {
     if (!localRef.current) return;
     const r = mediaService.getRoom();
@@ -269,11 +386,11 @@ export default function CallPanel() {
       pub.track.attach(localRef.current);
     }
     return () => {
-      pub?.track?.detach(localRef.current);
+      if (localRef.current) pub?.track?.detach(localRef.current);
     };
-  }, [videoOff, connected]);
+  }, [videoOff, connected, isPresenting, showThumbnails, presentationExpanded, remoteParticipants.length]);
 
-  // Tear the media room down if this panel unmounts
+  // Tear the media room down only if CallPanel unmounts
   useEffect(() => {
     return () => {
       mediaService.leaveCall().catch(() => {});
@@ -296,11 +413,9 @@ export default function CallPanel() {
   const isHost = isMeeting && !!user?.id && !!creatorId && String(creatorId) === String(user.id);
   const kind = isMeeting ? 'Meeting' : activeCall.type === 'video' ? 'Video call' : 'Voice call';
   const title = activeCall.peerName || (isMeeting ? 'Meeting' : kind);
-  const remoteParticipants = participants.filter((p) => !p.isLocal);
   const totalParticipants = Math.max(participants.length, participantCount + 1);
-  const activeScreenShare = screenShares[0] || null;
+  const effectiveToolbarVisible = toolbarVisible && !autoHidden && !immersiveMode;
 
-  // Leave Call: disconnects ONLY the local user (never ends a multi-user meeting for others)
   const leaveCallOnly = async () => {
     try {
       if (!isMeeting && activeCall.callId) {
@@ -312,7 +427,6 @@ export default function CallPanel() {
     }
   };
 
-  // End Meeting for All: host-only action after confirmation
   const endMeetingForAll = async () => {
     setConfirmEndAll(false);
     try {
@@ -337,6 +451,19 @@ export default function CallPanel() {
       }
     } catch {
       // fullscreen blocked or unsupported
+    }
+  };
+
+  const toggleImmersiveMode = () => {
+    if (!immersiveMode) {
+      preImmersivePrefsRef.current = { sidebarVisible, toolbarVisible };
+      setSidebarVisible(false);
+      setToolbarVisible(false);
+      setImmersiveMode(true);
+    } else {
+      setSidebarVisible(preImmersivePrefsRef.current.sidebarVisible);
+      setToolbarVisible(preImmersivePrefsRef.current.toolbarVisible);
+      setImmersiveMode(false);
     }
   };
 
@@ -385,7 +512,7 @@ export default function CallPanel() {
 
   const gridColsClass =
     remoteParticipants.length === 0
-      ? 'grid-cols-1 max-w-3xl mx-auto'
+      ? 'grid-cols-1 max-w-4xl mx-auto'
       : remoteParticipants.length === 1
       ? 'grid-cols-1 md:grid-cols-2'
       : remoteParticipants.length <= 3
@@ -393,134 +520,207 @@ export default function CallPanel() {
       : 'grid-cols-2 lg:grid-cols-3';
 
   return (
-    <div ref={stageRef} className="fixed inset-0 z-40 flex flex-col bg-background text-foreground">
-      {/* Top Bar */}
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-card px-4 sm:px-6">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
-            <Video size={18} />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h2 className="truncate font-heading text-sm font-semibold">{title}</h2>
-              {isHost && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-500">
-                  <Crown size={10} /> Host
-                </span>
-              )}
+    <div
+      ref={stageRef}
+      onMouseMove={resetAutoHideTimer}
+      onTouchStart={resetAutoHideTimer}
+      className="fixed inset-0 z-40 flex flex-col bg-zinc-50 text-zinc-900 dark:bg-[#0B0F17] dark:text-zinc-100"
+    >
+      {/* Top Meeting Header (hidden in immersive mode) */}
+      {!immersiveMode && (
+        <header className="flex h-13 shrink-0 items-center justify-between border-b border-zinc-200/80 bg-white/90 px-4 backdrop-blur-md dark:border-white/10 dark:bg-[#111622]/90 sm:px-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400">
+              <Video size={16} />
             </div>
-            <p className="font-mono text-[11px] text-muted-foreground">
-              {connected ? `${kind} · ${fmt(elapsed)}` : 'Connecting…'}
-            </p>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h2 className="truncate font-heading text-sm font-semibold">{title}</h2>
+                {isHost && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400">
+                    <Crown size={10} /> Host
+                  </span>
+                )}
+              </div>
+              <p className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+                {connected ? `${kind} · ${fmt(elapsed)}` : 'Connecting…'}
+              </p>
+            </div>
           </div>
-        </div>
 
-        <div className="flex items-center gap-2 sm:gap-3">
-          <NetworkQualityIndicator />
-          {screenShare && (
-            <span className="hidden items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-medium text-emerald-500 sm:inline-flex">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-              Sharing screen
+          <div className="flex items-center gap-2">
+            <NetworkQualityIndicator />
+            {activeScreenShare && (
+              <button
+                onClick={() =>
+                  setViewModeOverride((m) => (m === 'grid' ? 'auto' : 'grid'))
+                }
+                className="hidden items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-100 px-2.5 py-1.5 text-xs font-medium text-zinc-800 transition-colors hover:bg-zinc-200 dark:border-white/10 dark:bg-white/5 dark:text-zinc-200 dark:hover:bg-white/10 sm:inline-flex"
+                title={isPresenting ? 'Switch to Grid View' : 'Switch to Presentation View'}
+              >
+                {isPresenting ? <LayoutGrid size={13} /> : <Presentation size={13} />}
+                <span>{isPresenting ? 'Grid View' : 'Presentation'}</span>
+              </button>
+            )}
+            <span className="hidden items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-100/80 px-2.5 py-1 text-[11px] text-zinc-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300 md:inline-flex">
+              <ShieldCheck size={12} className="text-emerald-500" />
+              Encrypted
             </span>
-          )}
-          <span className="hidden items-center gap-1.5 rounded-full border border-border bg-muted/60 px-2.5 py-1 text-[11px] text-muted-foreground md:inline-flex">
-            <ShieldCheck size={12} className="text-emerald-500" />
-            Encrypted
-          </span>
-          <button
-            onClick={toggleFullscreen}
-            className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-          >
-            {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-          </button>
-        </div>
-      </header>
+            <button
+              onClick={toggleFullscreen}
+              className="rounded-lg p-2 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
+              title={isFullscreen ? 'Exit browser fullscreen' : 'Browser fullscreen'}
+            >
+              {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+            </button>
+            {/* Dedicated One-Click Right Sidebar Toggle */}
+            <button
+              onClick={() => setSidebarVisible((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                sidebarVisible
+                  ? 'border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400'
+                  : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300 dark:hover:bg-white/10'
+              }`}
+              title={sidebarVisible ? 'Hide participants sidebar' : 'Show participants sidebar'}
+              aria-label={sidebarVisible ? 'Hide participants sidebar' : 'Show participants sidebar'}
+            >
+              {sidebarVisible ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
+              <span className="hidden sm:inline">{totalParticipants}</span>
+            </button>
+          </div>
+        </header>
+      )}
 
-      {/* Main Content */}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <main className="relative flex min-w-0 flex-1 flex-col bg-zinc-950/95">
-          {/* Connecting banner */}
+      {/* Main Content Area */}
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        {/* Video / Presentation Stage */}
+        <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-zinc-100 dark:bg-[#0B0F17]">
           {!connected && (
-            <div className="flex items-center justify-center gap-2 border-b border-border/40 bg-zinc-900/90 px-4 py-2 text-xs text-zinc-200">
+            <div className="flex items-center justify-center gap-2 border-b border-zinc-200 bg-white/80 px-4 py-2 text-xs text-zinc-700 dark:border-white/10 dark:bg-[#131926] dark:text-zinc-200">
               <Spinner size={14} />
               <span>Connecting to real-time media room…</span>
             </div>
           )}
 
-          {/* Video / Screen Share Stage */}
-          <div className="relative flex-1 overflow-y-auto p-3 sm:p-5">
-            {activeScreenShare ? (
-              <div className="flex h-full flex-col gap-3 lg:flex-row">
-                {/* Primary screen share stage */}
-                <div className="relative flex min-h-[280px] flex-1 items-center justify-center overflow-hidden rounded-2xl border border-zinc-800 bg-black">
+          {/* Stage Inner */}
+          <div className={`relative flex min-h-0 flex-1 flex-col ${immersiveMode ? 'p-2' : 'p-3 sm:p-4'} pb-20`}>
+            {isPresenting ? (
+              /* ── INTELLIGENT PRESENTATION MODE ── */
+              <div className="flex min-h-0 flex-1 flex-col gap-3">
+                {/* Top Horizontal Participant Thumbnail Strip */}
+                {showThumbnails && !presentationExpanded && (
+                  <div className="flex shrink-0 items-center gap-2.5 overflow-x-auto pb-1">
+                    {/* Local tile */}
+                    <div className="relative aspect-video h-20 shrink-0 overflow-hidden rounded-xl border border-zinc-200 bg-zinc-900 shadow-xs dark:border-white/10 sm:h-24">
+                      {!videoOff ? (
+                        <video ref={localRef} autoPlay muted playsInline className="h-full w-full -scale-x-100 object-cover" />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center bg-zinc-800">
+                          <Avatar name={user?.displayName || 'You'} src={user?.avatarUrl} size="sm" />
+                        </div>
+                      )}
+                      <div className="absolute inset-x-1.5 bottom-1.5 flex items-center justify-between gap-1 rounded-md bg-black/65 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-xs">
+                        <span className="truncate">You</span>
+                        <span className="flex items-center gap-1">
+                          {muted ? <MicOff size={10} className="text-red-400" /> : <Mic size={10} className="text-emerald-400" />}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Remote participant thumbnails */}
+                    {remoteParticipants.map((p) => {
+                      const el = cameraElements.get(p.sid);
+                      return (
+                        <div
+                          key={p.sid}
+                          className={`relative aspect-video h-20 shrink-0 overflow-hidden rounded-xl border bg-zinc-900 shadow-xs transition-all sm:h-24 ${
+                            p.isSpeaking
+                              ? 'border-blue-500 ring-2 ring-blue-500/40'
+                              : 'border-zinc-200 dark:border-white/10'
+                          }`}
+                        >
+                          {el && p.videoEnabled ? (
+                            <VideoElementHost element={el} className="h-full w-full object-cover" />
+                          ) : (
+                            <div className="flex h-full w-full items-center justify-center bg-zinc-800">
+                              <Avatar name={p.name} size="sm" />
+                            </div>
+                          )}
+                          <div className="absolute inset-x-1.5 bottom-1.5 flex items-center justify-between gap-1 rounded-md bg-black/65 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-xs">
+                            <span className="max-w-[85px] truncate">{p.name}</span>
+                            <span className="flex items-center gap-1">
+                              {!p.audioEnabled && <MicOff size={10} className="text-red-400" />}
+                              {!p.videoEnabled && <VideoOff size={10} className="text-zinc-400" />}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Primary Shared Screen Stage (75-85%+ of meeting stage, preserves aspect ratio) */}
+                <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-950 shadow-lg dark:border-white/10">
                   <VideoElementHost
                     element={activeScreenShare.element}
                     muted={activeScreenShare.isLocal}
                     className="h-full w-full object-contain"
                   />
-                  <div className="absolute top-3 left-3 flex items-center gap-2 rounded-lg bg-black/75 px-3 py-1.5 text-xs font-medium text-white backdrop-blur-sm">
+
+                  {/* Presenter badge */}
+                  <div className="absolute top-3 left-3 flex items-center gap-2 rounded-full bg-black/75 px-3 py-1.5 text-xs font-medium text-white backdrop-blur-md">
                     <Monitor size={13} className="text-emerald-400" />
                     <span>{activeScreenShare.name}</span>
                   </div>
-                </div>
 
-                {/* Participant filmstrip */}
-                <div className="flex shrink-0 gap-2.5 overflow-x-auto lg:w-56 lg:flex-col lg:overflow-y-auto">
-                  {/* Local self tile */}
-                  <div className="relative aspect-video w-44 shrink-0 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 lg:w-full">
-                    {!videoOff ? (
-                      <video ref={localRef} autoPlay muted playsInline className="h-full w-full -scale-x-100 object-cover" />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center">
-                        <Avatar name={user?.displayName || 'You'} src={user?.avatarUrl} size="md" />
-                      </div>
-                    )}
-                    <div className="absolute bottom-2 left-2 flex items-center gap-1.5 rounded-md bg-black/70 px-2 py-0.5 text-[11px] text-white">
-                      <span>You</span>
-                      {muted && <MicOff size={11} className="text-red-400" />}
-                    </div>
+                  {/* Non-intrusive Presentation View Controls */}
+                  <div className="absolute top-3 right-3 flex items-center gap-1 rounded-full border border-white/15 bg-black/70 p-1 text-white backdrop-blur-md">
+                    <button
+                      onClick={() => setPresentationExpanded((v) => !v)}
+                      className="rounded-full p-1.5 transition-colors hover:bg-white/15"
+                      title={presentationExpanded ? 'Minimize shared screen' : 'Expand shared screen'}
+                    >
+                      {presentationExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+                    </button>
+                    <button
+                      onClick={() => setShowThumbnails((v) => !v)}
+                      className="rounded-full p-1.5 transition-colors hover:bg-white/15"
+                      title={showThumbnails ? 'Hide participant thumbnails' : 'Show participant thumbnails'}
+                    >
+                      {showThumbnails ? <EyeOff size={14} /> : <Eye size={14} />}
+                    </button>
+                    <button
+                      onClick={() => setViewModeOverride('grid')}
+                      className="rounded-full p-1.5 transition-colors hover:bg-white/15"
+                      title="Return to grid view"
+                    >
+                      <LayoutGrid size={14} />
+                    </button>
+                    <button
+                      onClick={toggleImmersiveMode}
+                      className="rounded-full p-1.5 transition-colors hover:bg-white/15"
+                      title={immersiveMode ? 'Exit immersive presentation' : 'Immersive presentation mode'}
+                    >
+                      <Presentation size={14} />
+                    </button>
                   </div>
-                  {remoteParticipants.map((p) => {
-                    const el = cameraElements.get(p.sid);
-                    return (
-                      <div
-                        key={p.sid}
-                        className={`relative aspect-video w-44 shrink-0 overflow-hidden rounded-xl border bg-zinc-900 lg:w-full ${
-                          p.isSpeaking ? 'border-emerald-500 ring-2 ring-emerald-500/30' : 'border-zinc-800'
-                        }`}
-                      >
-                        {el && p.videoEnabled ? (
-                          <VideoElementHost element={el} className="h-full w-full object-cover" />
-                        ) : (
-                          <div className="flex h-full w-full items-center justify-center">
-                            <Avatar name={p.name} size="md" />
-                          </div>
-                        )}
-                        <div className="absolute bottom-2 left-2 flex items-center gap-1.5 rounded-md bg-black/70 px-2 py-0.5 text-[11px] text-white">
-                          <span className="max-w-[100px] truncate">{p.name}</span>
-                          {!p.audioEnabled && <MicOff size={11} className="text-red-400" />}
-                        </div>
-                      </div>
-                    );
-                  })}
                 </div>
               </div>
             ) : (
-              /* Standard responsive video grid */
-              <div className={`grid h-full auto-rows-fr gap-3 sm:gap-4 ${gridColsClass}`}>
+              /* ── RESPONSIVE VIDEO GRID ── */
+              <div className={`grid h-full min-h-0 flex-1 auto-rows-fr gap-3 sm:gap-4 ${gridColsClass}`}>
                 {remoteParticipants.length === 0 ? (
-                  <div className="relative flex min-h-[280px] flex-col items-center justify-center overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/90 p-6 text-center">
-                    {!videoOff ? (
+                  <div className="relative flex min-h-[260px] flex-col items-center justify-center overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-900 shadow-sm dark:border-white/10">
+                    {!videoOff && (
                       <video
                         ref={localRef}
                         autoPlay
                         muted
                         playsInline
-                        className="absolute inset-0 h-full w-full -scale-x-100 object-cover opacity-85"
+                        className="absolute inset-0 h-full w-full -scale-x-100 object-cover opacity-90"
                       />
-                    ) : null}
-                    <div className="relative z-10 flex flex-col items-center gap-3 rounded-2xl bg-black/55 px-6 py-5 backdrop-blur-md">
+                    )}
+                    <div className="relative z-10 flex flex-col items-center gap-3 rounded-2xl bg-black/55 px-6 py-5 text-center backdrop-blur-md">
                       <Avatar name={user?.displayName || activeCall.peerName || 'You'} src={user?.avatarUrl} size="xl" />
                       <div>
                         <p className="font-heading text-sm font-semibold text-white">
@@ -528,14 +728,14 @@ export default function CallPanel() {
                         </p>
                         <p className="mt-1 text-xs text-zinc-300">
                           {isMeeting
-                            ? 'Share the meeting link using Invite People below.'
+                            ? 'Share the meeting link using Invite below.'
                             : 'Ringing participant…'}
                         </p>
                       </div>
                       {isMeeting && (
                         <button
                           onClick={() => setShowInviteModal(true)}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-500"
                         >
                           <UserPlus size={14} />
                           <span>Invite People</span>
@@ -550,19 +750,21 @@ export default function CallPanel() {
                       return (
                         <div
                           key={p.sid}
-                          className={`relative flex min-h-[200px] items-center justify-center overflow-hidden rounded-2xl border bg-zinc-900 transition-all ${
-                            p.isSpeaking ? 'border-emerald-500 ring-2 ring-emerald-500/35' : 'border-zinc-800'
+                          className={`relative flex min-h-[180px] items-center justify-center overflow-hidden rounded-2xl border bg-zinc-900 shadow-sm transition-all ${
+                            p.isSpeaking
+                              ? 'border-blue-500 ring-2 ring-blue-500/40'
+                              : 'border-zinc-200 dark:border-white/10'
                           }`}
                         >
                           {el && p.videoEnabled ? (
                             <VideoElementHost element={el} className="h-full w-full object-cover" />
                           ) : (
-                            <div className="flex flex-col items-center gap-3">
+                            <div className="flex flex-col items-center gap-2.5">
                               <Avatar name={p.name} size="xl" />
-                              <span className="text-xs font-medium text-zinc-300">Camera off</span>
+                              <span className="text-xs font-medium text-zinc-400">Camera off</span>
                             </div>
                           )}
-                          <div className="absolute bottom-3 left-3 flex items-center gap-2 rounded-lg bg-black/70 px-3 py-1.5 text-xs font-medium text-white backdrop-blur-sm">
+                          <div className="absolute bottom-3 left-3 flex items-center gap-2 rounded-full bg-black/70 px-3 py-1 text-xs font-medium text-white backdrop-blur-md">
                             <span>{p.name}</span>
                             {!p.audioEnabled && <MicOff size={12} className="text-red-400" />}
                           </div>
@@ -570,8 +772,8 @@ export default function CallPanel() {
                       );
                     })}
 
-                    {/* Floating Local Self Preview when remote participants are present */}
-                    <div className="relative flex min-h-[200px] items-center justify-center overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900 md:min-h-[200px]">
+                    {/* Self Camera Tile */}
+                    <div className="relative flex min-h-[180px] items-center justify-center overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-900 shadow-sm dark:border-white/10">
                       {!videoOff ? (
                         <video ref={localRef} autoPlay muted playsInline className="h-full w-full -scale-x-100 object-cover" />
                       ) : (
@@ -580,7 +782,7 @@ export default function CallPanel() {
                           <span className="text-xs text-zinc-400">Your camera is off</span>
                         </div>
                       )}
-                      <div className="absolute bottom-3 left-3 flex items-center gap-2 rounded-lg bg-black/70 px-3 py-1.5 text-xs font-medium text-white backdrop-blur-sm">
+                      <div className="absolute bottom-3 left-3 flex items-center gap-2 rounded-full bg-black/70 px-3 py-1 text-xs font-medium text-white backdrop-blur-md">
                         <span>You</span>
                         {muted && <MicOff size={12} className="text-red-400" />}
                       </div>
@@ -592,28 +794,28 @@ export default function CallPanel() {
 
             {/* Active Remote Control Overlay */}
             {rcSession && (
-              <div className="pointer-events-auto absolute top-4 right-4 z-20">
+              <div className="pointer-events-auto absolute top-4 left-4 z-20">
                 <RemoteControlIndicator session={rcSession} onStop={endControlSession} />
               </div>
             )}
           </div>
 
-          {/* Host Confirmation Bar for End Meeting for All */}
+          {/* Host Confirmation Banner */}
           {confirmEndAll && (
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-destructive/30 bg-destructive/10 px-4 py-2.5 text-xs">
-              <span className="font-medium text-foreground">
+            <div className="fixed inset-x-0 bottom-24 z-40 mx-auto flex w-fit max-w-[92vw] flex-wrap items-center gap-3 rounded-2xl border border-red-500/30 bg-white/95 px-4 py-2.5 text-xs shadow-2xl backdrop-blur-xl dark:bg-zinc-900/95">
+              <span className="font-medium">
                 End this meeting for all {totalParticipants} participants?
               </span>
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setConfirmEndAll(false)}
-                  className="rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium hover:bg-accent"
+                  className="rounded-lg border border-zinc-200 px-3 py-1.5 font-medium hover:bg-zinc-100 dark:border-white/10 dark:hover:bg-white/10"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={endMeetingForAll}
-                  className="rounded-lg bg-destructive px-3 py-1.5 text-xs font-medium text-destructive-foreground hover:opacity-90"
+                  className="rounded-lg bg-red-600 px-3 py-1.5 font-semibold text-white hover:bg-red-500"
                 >
                   End for All
                 </button>
@@ -621,20 +823,22 @@ export default function CallPanel() {
             </div>
           )}
 
-          {/* Clean In-Call Control Bar */}
-          <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border bg-card px-4 py-3 sm:px-6">
-            <div className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex">
-              <span className={`h-2 w-2 rounded-full ${connected ? 'bg-emerald-500' : 'animate-pulse bg-amber-500'}`} />
-              <span>{connected ? 'Live' : 'Connecting'}</span>
-            </div>
-
-            <div className="mx-auto flex flex-wrap items-center justify-center gap-2 sm:gap-2.5">
+          {/* ── FLOATING PILL BOTTOM CONTROL BAR ── */}
+          <div
+            className={`pointer-events-none fixed inset-x-0 bottom-4 z-30 flex flex-col items-center gap-2 px-3 transition-all duration-300 ${
+              effectiveToolbarVisible
+                ? 'translate-y-0 opacity-100'
+                : 'pointer-events-none translate-y-6 opacity-0'
+            }`}
+          >
+            <div className="pointer-events-auto relative flex flex-wrap items-center justify-center gap-1.5 rounded-full border border-zinc-200/90 bg-white/90 px-3 py-2 shadow-xl backdrop-blur-xl dark:border-white/10 dark:bg-[#131926]/85 sm:gap-2 sm:px-4">
+              {/* Microphone */}
               <button
                 onClick={() => mediaService.toggleMute()}
-                className={`inline-flex h-11 items-center gap-2 rounded-full px-4 text-xs font-medium transition-colors ${
+                className={`inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-all active:scale-95 ${
                   muted
-                    ? 'bg-destructive text-destructive-foreground'
-                    : 'bg-secondary text-foreground hover:bg-accent'
+                    ? 'bg-red-500/15 text-red-600 hover:bg-red-500/25 dark:text-red-400'
+                    : 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:bg-white/10 dark:text-zinc-100 dark:hover:bg-white/15'
                 }`}
                 title={muted ? 'Unmute microphone' : 'Mute microphone'}
               >
@@ -642,12 +846,13 @@ export default function CallPanel() {
                 <span className="hidden md:inline">{muted ? 'Unmute' : 'Mute'}</span>
               </button>
 
+              {/* Camera */}
               <button
                 onClick={() => mediaService.toggleVideo()}
-                className={`inline-flex h-11 items-center gap-2 rounded-full px-4 text-xs font-medium transition-colors ${
+                className={`inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-all active:scale-95 ${
                   videoOff
-                    ? 'bg-destructive text-destructive-foreground'
-                    : 'bg-secondary text-foreground hover:bg-accent'
+                    ? 'bg-red-500/15 text-red-600 hover:bg-red-500/25 dark:text-red-400'
+                    : 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:bg-white/10 dark:text-zinc-100 dark:hover:bg-white/15'
                 }`}
                 title={videoOff ? 'Turn camera on' : 'Turn camera off'}
               >
@@ -655,12 +860,13 @@ export default function CallPanel() {
                 <span className="hidden md:inline">{videoOff ? 'Start Video' : 'Stop Video'}</span>
               </button>
 
+              {/* Screen Share */}
               <button
                 onClick={() => mediaService.toggleScreenShare()}
-                className={`inline-flex h-11 items-center gap-2 rounded-full px-4 text-xs font-medium transition-colors ${
+                className={`inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-all active:scale-95 ${
                   screenShare
-                    ? 'bg-emerald-600 text-white'
-                    : 'bg-secondary text-foreground hover:bg-accent'
+                    ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+                    : 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:bg-white/10 dark:text-zinc-100 dark:hover:bg-white/15'
                 }`}
                 title={screenShare ? 'Stop screen share' : 'Share screen'}
               >
@@ -668,172 +874,265 @@ export default function CallPanel() {
                 <span className="hidden md:inline">{screenShare ? 'Stop Share' : 'Share'}</span>
               </button>
 
+              {/* Invite */}
               <button
                 onClick={() => setShowInviteModal(true)}
-                className="inline-flex h-11 items-center gap-2 rounded-full bg-secondary px-4 text-xs font-medium text-foreground transition-colors hover:bg-accent"
-                title="Invite people"
+                className="inline-flex h-10 items-center gap-1.5 rounded-full bg-zinc-100 px-3.5 text-xs font-medium text-zinc-900 transition-all hover:bg-zinc-200 active:scale-95 dark:bg-white/10 dark:text-zinc-100 dark:hover:bg-white/15"
+                title="Invite participants"
               >
                 <UserPlus size={18} />
-                <span className="hidden md:inline">Invite</span>
+                <span className="hidden lg:inline">Invite</span>
               </button>
 
+              {/* Participants Panel Toggle */}
               <button
-                onClick={() => setShowParticipants((v) => !v)}
-                className={`inline-flex h-11 items-center gap-2 rounded-full px-4 text-xs font-medium transition-colors ${
-                  showParticipants
-                    ? 'bg-primary text-primary-foreground'
-                    : 'bg-secondary text-foreground hover:bg-accent'
+                onClick={() => setSidebarVisible((v) => !v)}
+                className={`inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-all active:scale-95 ${
+                  sidebarVisible
+                    ? 'bg-blue-600 text-white hover:bg-blue-500'
+                    : 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:bg-white/10 dark:text-zinc-100 dark:hover:bg-white/15'
                 }`}
-                title="Participants & controls"
+                title={sidebarVisible ? 'Hide participants' : 'Show participants'}
               >
                 <Users size={18} />
-                <span className="text-xs font-semibold">{totalParticipants}</span>
+                <span className="text-[11px] font-semibold">{totalParticipants}</span>
               </button>
 
-              <button
-                onClick={() => setShowDevices(true)}
-                className={`inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors ${
-                  showDevices
-                    ? 'bg-primary text-primary-foreground'
-                    : 'bg-secondary text-foreground hover:bg-accent'
-                }`}
-                title="Audio & video devices"
-              >
-                <SlidersHorizontal size={18} />
-              </button>
+              {/* More Settings Menu */}
+              <div className="relative">
+                <button
+                  onClick={() => setShowMoreMenu((v) => !v)}
+                  className={`inline-flex h-10 w-10 items-center justify-center rounded-full transition-all active:scale-95 ${
+                    showMoreMenu
+                      ? 'bg-blue-600 text-white'
+                      : 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:bg-white/10 dark:text-zinc-100 dark:hover:bg-white/15'
+                  }`}
+                  title="More settings"
+                >
+                  <MoreHorizontal size={18} />
+                </button>
 
-              <button
-                onClick={() => useCallStore.getState().setShowScreenShareControls(true)}
-                className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-secondary text-foreground transition-colors hover:bg-accent"
-                title="Share quality & options"
-              >
-                <Settings2 size={18} />
-              </button>
+                {showMoreMenu && (
+                  <div className="absolute right-0 bottom-13 z-50 w-56 rounded-2xl border border-zinc-200 bg-white p-1.5 text-xs shadow-2xl dark:border-white/10 dark:bg-[#161D2C]">
+                    <button
+                      onClick={() => {
+                        setShowMoreMenu(false);
+                        setShowDevices(true);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-white/10"
+                    >
+                      <SlidersHorizontal size={14} className="text-blue-500" />
+                      <span>Audio &amp; Video Devices</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        setShowMoreMenu(false);
+                        useCallStore.getState().setShowScreenShareControls(true);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-white/10"
+                    >
+                      <Settings2 size={14} className="text-blue-500" />
+                      <span>Share Quality &amp; Options</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        setAutoHideEnabled((v) => !v);
+                        setShowMoreMenu(false);
+                      }}
+                      className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-white/10"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <EyeOff size={14} className="text-blue-500" />
+                        <span>Auto-hide toolbar</span>
+                      </span>
+                      <span className={`text-[10px] font-semibold ${autoHideEnabled ? 'text-emerald-500' : 'text-zinc-400'}`}>
+                        {autoHideEnabled ? 'ON' : 'OFF'}
+                      </span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        setShowMoreMenu(false);
+                        toggleImmersiveMode();
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-white/10"
+                    >
+                      <Presentation size={14} className="text-blue-500" />
+                      <span>Immersive Presentation</span>
+                    </button>
+                  </div>
+                )}
+              </div>
 
+              <div className="mx-0.5 hidden h-6 w-px bg-zinc-200 dark:bg-white/10 sm:block" />
+
+              {/* Leave Call */}
               <button
                 onClick={leaveCallOnly}
-                className="inline-flex h-11 items-center gap-2 rounded-full bg-destructive px-4 text-xs font-semibold text-destructive-foreground transition-opacity hover:opacity-90"
+                className="inline-flex h-10 items-center gap-1.5 rounded-full bg-red-600 px-4 text-xs font-semibold text-white transition-all hover:bg-red-500 active:scale-95"
                 title={isMeeting ? 'Leave meeting' : 'End call'}
               >
-                <PhoneOff size={18} />
+                <PhoneOff size={17} />
                 <span className="hidden sm:inline">{isMeeting ? 'Leave' : 'End'}</span>
               </button>
 
+              {/* Host-only End Meeting for All */}
               {isHost && (
                 <button
                   onClick={() => setConfirmEndAll(true)}
-                  className="inline-flex h-11 items-center gap-1.5 rounded-full border border-destructive/50 bg-destructive/15 px-3.5 text-xs font-semibold text-destructive transition-colors hover:bg-destructive hover:text-destructive-foreground"
+                  className="inline-flex h-10 items-center rounded-full border border-red-500/40 bg-red-500/10 px-3 text-xs font-semibold text-red-600 transition-colors hover:bg-red-600 hover:text-white dark:text-red-400"
                   title="End meeting for all participants"
                 >
-                  <span>End All</span>
+                  End All
                 </button>
               )}
             </div>
+          </div>
 
-            <div className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex">
-              <span>{totalParticipants} in room</span>
-            </div>
-          </footer>
+          {/* Persistent Bottom Visibility Toggle (always accessible even when toolbar/immersive is hidden) */}
+          <div className="fixed right-4 bottom-4 z-40 flex items-center gap-2">
+            {immersiveMode ? (
+              <button
+                onClick={toggleImmersiveMode}
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/75 px-3.5 py-2 text-xs font-medium text-white shadow-lg backdrop-blur-md transition-all hover:bg-black/90"
+                title="Show controls"
+              >
+                <Eye size={14} />
+                <span>Show Controls</span>
+              </button>
+            ) : (
+              <button
+                onClick={() => {
+                  setToolbarVisible((v) => !v);
+                  setAutoHidden(false);
+                }}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200/80 bg-white/85 text-zinc-700 shadow-lg backdrop-blur-md transition-all hover:bg-white dark:border-white/10 dark:bg-[#131926]/85 dark:text-zinc-200 dark:hover:bg-[#1A2233]"
+                title={effectiveToolbarVisible ? 'Hide bottom toolbar' : 'Show bottom toolbar'}
+                aria-label={effectiveToolbarVisible ? 'Hide bottom toolbar' : 'Show bottom toolbar'}
+              >
+                {effectiveToolbarVisible ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+              </button>
+            )}
+          </div>
         </main>
 
-        {/* Right Panel: Participants & Remote Control */}
-        {showParticipants && (
-          <aside className="fixed inset-y-14 right-0 z-30 flex w-80 flex-col border-l border-border bg-card shadow-2xl lg:static lg:inset-auto lg:z-auto lg:shadow-none">
-            <div className="flex items-center justify-between border-b border-border px-4 py-3.5">
-              <div className="flex items-center gap-2">
-                <h3 className="font-heading text-xs font-bold tracking-wider text-muted-foreground uppercase">
-                  Participants
-                </h3>
-                <span className="rounded-full bg-muted px-2 py-0.5 font-mono text-[10px] font-semibold text-foreground">
-                  {totalParticipants}
-                </span>
-              </div>
+        {/* ── COLLAPSIBLE RIGHT SIDEBAR (Desktop: smooth width collapse; Mobile: slide-over drawer) ── */}
+        <aside
+          className={`fixed inset-y-0 right-0 z-30 flex flex-col border-l border-zinc-200 bg-white transition-all duration-300 ease-out dark:border-white/10 dark:bg-[#111622] lg:static ${
+            sidebarVisible
+              ? 'w-80 translate-x-0 opacity-100'
+              : 'pointer-events-none w-0 translate-x-full overflow-hidden border-l-0 opacity-0 lg:translate-x-0'
+          }`}
+        >
+          <div className="flex w-80 shrink-0 items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-white/10">
+            <div className="flex items-center gap-2">
+              <h3 className="font-heading text-xs font-bold tracking-wider text-zinc-500 uppercase dark:text-zinc-400">
+                Participants
+              </h3>
+              <span className="rounded-full bg-zinc-100 px-2 py-0.5 font-mono text-[10px] font-semibold dark:bg-white/10">
+                {totalParticipants}
+              </span>
+            </div>
+            <div className="flex items-center gap-1">
               <button
-                onClick={() => setShowParticipants(false)}
-                className="rounded-lg p-1 text-muted-foreground hover:bg-accent hover:text-foreground lg:hidden"
-                title="Close panel"
+                onClick={() => setShowInviteModal(true)}
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-blue-600 transition-colors hover:bg-blue-500/10 dark:text-blue-400"
+                title="Invite people"
+              >
+                <UserPlus size={13} />
+                <span>Invite</span>
+              </button>
+              <button
+                onClick={() => setSidebarVisible(false)}
+                className="rounded-lg p-1 text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-white/10"
+                title="Hide sidebar"
               >
                 <X size={15} />
               </button>
             </div>
+          </div>
 
-            <div className="flex-1 space-y-5 overflow-y-auto p-4">
-              <div className="space-y-2">
-                {participants.map((p) => (
-                  <div
-                    key={p.sid}
-                    className={`flex items-center justify-between rounded-xl border p-2.5 transition-colors ${
-                      p.isSpeaking
-                        ? 'border-emerald-500/60 bg-emerald-500/5'
-                        : 'border-border bg-background'
-                    }`}
-                  >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <Avatar name={p.name} size="sm" />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="truncate text-xs font-medium text-foreground">
-                            {p.isLocal ? `${p.name} (You)` : p.name}
-                          </span>
-                          {p.isLocal && isHost && (
-                            <Crown size={11} className="shrink-0 text-amber-500" title="Host" />
-                          )}
-                        </div>
-                        <span className="text-[10px] text-muted-foreground">
-                          {p.isSpeaking ? 'Speaking' : p.screenSharing ? 'Sharing screen' : 'Connected'}
+          <div className="w-80 flex-1 space-y-5 overflow-y-auto p-3.5">
+            <div className="space-y-1.5">
+              {participants.map((p) => (
+                <div
+                  key={p.sid}
+                  className={`flex items-center justify-between rounded-xl border px-2.5 py-2 transition-colors ${
+                    p.isSpeaking
+                      ? 'border-blue-500/50 bg-blue-500/5'
+                      : 'border-zinc-200/80 bg-zinc-50/70 dark:border-white/5 dark:bg-white/[0.03]'
+                  }`}
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <Avatar name={p.name} size="sm" />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-xs font-medium">
+                          {p.isLocal ? `${p.name} (You)` : p.name}
                         </span>
+                        {p.isLocal && isHost && (
+                          <Crown size={11} className="shrink-0 text-amber-500" title="Host" />
+                        )}
                       </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 text-muted-foreground">
-                      {p.audioEnabled ? (
-                        <Mic size={13} className="text-emerald-500" />
-                      ) : (
-                        <MicOff size={13} className="text-destructive" />
-                      )}
-                      {p.videoEnabled ? (
-                        <Video size={13} className="text-foreground" />
-                      ) : (
-                        <VideoOff size={13} className="text-muted-foreground/60" />
-                      )}
+                      <span className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                        {p.isSpeaking ? 'Speaking' : p.screenSharing ? 'Sharing screen' : 'Connected'}
+                      </span>
                     </div>
                   </div>
-                ))}
-              </div>
-
-              {/* Remote Control Section */}
-              <div className="space-y-3 border-t border-border pt-4">
-                <h4 className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                  <MonitorCog size={14} className="text-primary" />
-                  <span>Remote Desktop Control</span>
-                </h4>
-                <p className="text-[11px] leading-relaxed text-muted-foreground">
-                  Request permission to assist a participant. Control starts only after explicit approval and can be stopped anytime.
-                </p>
-                {rcSession ? (
-                  <button
-                    onClick={endControlSession}
-                    className="flex w-full items-center justify-center gap-2 rounded-lg bg-destructive/15 px-3 py-2 text-xs font-medium text-destructive transition-colors hover:bg-destructive/25"
-                  >
-                    <MonitorCog size={14} />
-                    <span>Stop Control ({rcSession.mode})</span>
-                  </button>
-                ) : (
-                  <button
-                    onClick={requestControl}
-                    disabled={remoteParticipants.length === 0}
-                    className="flex w-full items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <MonitorCog size={14} />
-                    <span>Request Remote Control</span>
-                  </button>
-                )}
-              </div>
+                  <div className="flex items-center gap-1.5">
+                    <ConnectionBadge quality={p.connectionQuality} />
+                    {p.audioEnabled ? (
+                      <Mic size={13} className="text-emerald-500" />
+                    ) : (
+                      <MicOff size={13} className="text-red-500" />
+                    )}
+                    {p.videoEnabled ? (
+                      <Video size={13} className="text-zinc-600 dark:text-zinc-300" />
+                    ) : (
+                      <VideoOff size={13} className="text-zinc-400/60" />
+                    )}
+                  </div>
+                </div>
+              ))}
             </div>
-          </aside>
-        )}
+
+            {/* Remote Control Section */}
+            <div className="space-y-2.5 border-t border-zinc-200 pt-4 dark:border-white/10">
+              <div className="flex items-center justify-between">
+                <h4 className="flex items-center gap-1.5 text-xs font-semibold">
+                  <MonitorCog size={14} className="text-blue-500" />
+                  <span>Remote Control</span>
+                </h4>
+                <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-500 dark:bg-white/10 dark:text-zinc-400">
+                  {rcSession ? 'Active' : 'Permission required'}
+                </span>
+              </div>
+              <p className="text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+                Assist a participant only after they approve your request. Control can be stopped anytime.
+              </p>
+              {rcSession ? (
+                <button
+                  onClick={endControlSession}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-red-500/15 px-3 py-2 text-xs font-medium text-red-600 transition-colors hover:bg-red-500/25 dark:text-red-400"
+                >
+                  <MonitorCog size={14} />
+                  <span>Stop Control ({rcSession.mode})</span>
+                </button>
+              ) : (
+                <button
+                  onClick={requestControl}
+                  disabled={remoteParticipants.length === 0}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-medium transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10"
+                >
+                  <MonitorCog size={14} />
+                  <span>Request Remote Control</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </aside>
       </div>
 
-      {/* Modals & Drawers */}
+      {/* Drawers & Modals */}
       <DeviceSettingsDrawer open={showDevices} onClose={() => setShowDevices(false)} />
       <InvitePeopleModal
         open={showInviteModal}
