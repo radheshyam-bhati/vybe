@@ -6,8 +6,10 @@ import com.pscp.dto.UserDto;
 import com.pscp.repository.FriendRequestRepository;
 import com.pscp.repository.FriendshipRepository;
 import com.pscp.repository.UserRepository;
+import com.pscp.service.NotificationService;
 import com.pscp.service.UserSessionExtractor;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -24,15 +26,18 @@ public class FriendRequestController {
     private final FriendshipRepository friendshipRepository;
     private final UserRepository userRepository;
     private final UserSessionExtractor sessionExtractor;
+    private final NotificationService notificationService;
 
     public FriendRequestController(FriendRequestRepository friendRequestRepository,
                                    FriendshipRepository friendshipRepository,
                                    UserRepository userRepository,
-                                   UserSessionExtractor sessionExtractor) {
+                                   UserSessionExtractor sessionExtractor,
+                                   ObjectProvider<NotificationService> notificationServiceProvider) {
         this.friendRequestRepository = friendRequestRepository;
         this.friendshipRepository = friendshipRepository;
         this.userRepository = userRepository;
         this.sessionExtractor = sessionExtractor;
+        this.notificationService = notificationServiceProvider.getIfAvailable();
     }
 
     @PostMapping
@@ -80,6 +85,17 @@ public class FriendRequestController {
         fr.setStatus("PENDING");
         friendRequestRepository.save(fr);
 
+        if (notificationService != null) {
+            notificationService.createNotification(
+                    receiver.getId(),
+                    "friend_request",
+                    "New friend request from " + sender.getDisplayName(),
+                    "@" + sender.getUsername() + " wants to connect with you on Vybe.",
+                    sender.getId(),
+                    "USER"
+            );
+        }
+
         return ResponseEntity.status(201).body(Map.of("success", true, "message", "Friend request sent."));
     }
 
@@ -112,6 +128,17 @@ public class FriendRequestController {
         f2.setUser(fr.getReceiver());
         f2.setFriend(fr.getSender());
         friendshipRepository.save(f2);
+
+        if (notificationService != null) {
+            notificationService.createNotification(
+                    fr.getSender().getId(),
+                    "friend_accepted",
+                    fr.getReceiver().getDisplayName() + " accepted your request",
+                    "You are now connected and can start messaging.",
+                    fr.getReceiver().getId(),
+                    "USER"
+            );
+        }
 
         return ResponseEntity.ok(Map.of("success", true, "message", "Friend request accepted."));
     }

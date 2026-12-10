@@ -11,6 +11,7 @@ import com.pscp.repository.EmailVerificationTokenRepository;
 import com.pscp.repository.PasswordResetTokenRepository;
 import com.pscp.repository.UserRepository;
 import com.pscp.service.AuthSecurityService;
+import com.pscp.service.InvitationService;
 import com.pscp.service.LoginService;
 import com.pscp.service.MfaService;
 import com.pscp.service.SecurityLogger;
@@ -20,6 +21,7 @@ import com.pscp.service.UserSessionExtractor;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
@@ -58,6 +60,7 @@ public class AuthController {
     private final TokenService tokenService;
     private final MfaService mfaService;
     private final BackupCodeRepository backupCodeRepository;
+    private final InvitationService invitationService;
 
     @Value("${vybe.auth.google.client-id:}")
     private String googleClientId;
@@ -74,7 +77,8 @@ public class AuthController {
             SecurityLogger securityLogger,
             TokenService tokenService,
             MfaService mfaService,
-            BackupCodeRepository backupCodeRepository) {
+            BackupCodeRepository backupCodeRepository,
+            ObjectProvider<InvitationService> invitationServiceProvider) {
         this.userRepository = userRepository;
         this.deviceRepository = deviceRepository;
         this.emailVerificationTokenRepository = emailVerificationTokenRepository;
@@ -88,6 +92,7 @@ public class AuthController {
         this.tokenService = tokenService;
         this.mfaService = mfaService;
         this.backupCodeRepository = backupCodeRepository;
+        this.invitationService = invitationServiceProvider.getIfAvailable();
     }
 
     @PostMapping("/signup")
@@ -106,6 +111,9 @@ public class AuthController {
         user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
         user.setDisplayName(request.getDisplayName() != null ? request.getDisplayName() : request.getUsername());
         user = userRepository.save(user);
+        if (invitationService != null) {
+            invitationService.redeemForNewUser(user, request.getInviteToken());
+        }
 
         String rawToken = tokenService.generateToken();
         EmailVerificationToken verificationToken = new EmailVerificationToken();
@@ -326,6 +334,9 @@ public class AuthController {
                     user.setProvider("google");
                     user.setProviderId(googleId);
                     user = userRepository.save(user);
+                    if (invitationService != null) {
+                        invitationService.redeemForNewUser(user, null);
+                    }
 
                     securityLogger.log("SIGNUP_COMPLETED_GOOGLE", user.getEmail(), user.getId(),
                             httpRequest.getRemoteAddr(), httpRequest.getHeader("User-Agent"), "/api/auth/google");
@@ -336,6 +347,9 @@ public class AuthController {
                         user.setProviderId(googleId);
                         user.setEmailVerified(true);
                         user = userRepository.save(user);
+                        if (invitationService != null) {
+                            invitationService.redeemForNewUser(user, null);
+                        }
                     }
                 }
 

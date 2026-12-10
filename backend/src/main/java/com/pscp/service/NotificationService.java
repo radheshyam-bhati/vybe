@@ -41,6 +41,21 @@ public class NotificationService {
 
     @Transactional
     public void createNotification(UUID userId, String type, String title, String body, UUID entityId, String entityType) {
-        // Create notification entity and save
+        if (userId == null || type == null || title == null) {
+            return;
+        }
+        Notification notification = new Notification();
+        notification.setUserId(userId);
+        notification.setType(type);
+        notification.setTitle(title);
+        notification.setBody(body);
+        if (entityId != null || entityType != null) {
+            notification.setData(String.format(
+                    "{\"entityId\":\"%s\",\"entityType\":\"%s\"}",
+                    entityId != null ? entityId.toString() : "",
+                    entityType != null ? entityType.replace("\"", "") : ""
+            ));
+        }
+        notificationRepository.save(notification);
     }
 }

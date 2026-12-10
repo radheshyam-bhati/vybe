@@ -26,6 +26,8 @@ public class SignupRequest {
     @ValidDisplayName
     private String displayName;
 
+    private String inviteToken;
+
     public SignupRequest() {}
 
     public String getEmail() { return email; }
@@ -50,5 +52,11 @@ public class SignupRequest {
 
     public void setDisplayName(String displayName) {
         this.displayName = displayName != null ? InputSanitizer.sanitizeDisplayName(displayName) : null;
+    }
+
+    public String getInviteToken() { return inviteToken; }
+
+    public void setInviteToken(String inviteToken) {
+        this.inviteToken = inviteToken != null ? inviteToken.trim() : null;
     }
 }

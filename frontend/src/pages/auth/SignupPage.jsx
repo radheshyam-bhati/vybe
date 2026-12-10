@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
-import { User, Mail, Lock, ShieldCheck } from 'lucide-react';
+import { User, Mail, Lock, ShieldCheck, Sparkles } from 'lucide-react';
 import { authService } from '../../services/auth.service.js';
+import { invitationService } from '../../services/invitation.service.js';
 import { useAuthStore } from '../../store/authStore.js';
 import { useUiStore } from '../../store/uiStore.js';
 import GoogleButton from '../../components/ui/GoogleButton.jsx';
@@ -21,13 +22,29 @@ function FieldIcon({ children }) {
 export default function SignupPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
+  const inviteToken = params.get('invite') || '';
+  const [inviteInfo, setInviteInfo] = useState(null);
   const googleLogin = useAuthStore((s) => s.googleLogin);
   const toast = useUiStore((s) => s.toast);
   const [googleLoading, setGoogleLoading] = useState(false);
 
-  const { register, handleSubmit, formState: { errors, isSubmitting }, getValues } = useForm({
+  const { register, handleSubmit, setValue, formState: { errors, isSubmitting }, getValues } = useForm({
     defaultValues: { email: params.get('email') || '' }
   });
+
+  useEffect(() => {
+    if (!inviteToken) return;
+    invitationService.validate(inviteToken)
+      .then((info) => {
+        if (info?.valid) {
+          setInviteInfo(info);
+          if (info.recipientEmail) {
+            setValue('email', info.recipientEmail);
+          }
+        }
+      })
+      .catch(() => {});
+  }, [inviteToken, setValue]);
 
   const onSignup = async (values) => {
     try {
@@ -35,7 +52,8 @@ export default function SignupPage() {
         email: values.email,
         username: values.username,
         password: values.password,
-        displayName: values.displayName
+        displayName: values.displayName,
+        ...(inviteToken ? { inviteToken } : {})
       });
       useAuthStore.setState({ user, status: 'authed', mfa: null });
       toast('Account created!', 'success');
@@ -70,6 +88,20 @@ export default function SignupPage() {
           Join Vybe and claim your custom workspace and display handle.
         </p>
       </div>
+
+      {inviteInfo && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-primary/30 bg-primary/10 px-3.5 py-3 text-xs">
+          <Sparkles size={15} className="mt-0.5 shrink-0 text-primary" />
+          <div>
+            <p className="font-semibold text-foreground">
+              {inviteInfo.inviterName} invited you to Vybe
+            </p>
+            {inviteInfo.message && (
+              <p className="mt-0.5 text-muted-foreground italic">&ldquo;{inviteInfo.message}&rdquo;</p>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className={googleLoading ? 'pointer-events-none opacity-50' : ''}>
         <GoogleButton onToken={onGoogle} label="Continue with Google" />

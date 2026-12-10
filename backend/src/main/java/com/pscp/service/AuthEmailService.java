@@ -87,6 +87,67 @@ public class AuthEmailService {
         }
     }
 
+    public boolean sendVybeInvitation(String toEmail, String inviterName, String personalMessage, String inviteToken) {
+        if (!emailEnabled || mailSender == null) {
+            log.info("Email disabled — would send Vybe invitation to: {} (token={})", toEmail, inviteToken);
+            return false;
+        }
+
+        try {
+            String joinLink = baseUrl + "/signup?invite=" + inviteToken;
+            String customNote = (personalMessage != null && !personalMessage.isBlank())
+                    ? "\nPersonal message:\n\"" + personalMessage.trim() + "\"\n"
+                    : "";
+            SimpleMailMessage msg = new SimpleMailMessage();
+            msg.setFrom(fromAddress);
+            msg.setTo(toEmail);
+            msg.setSubject((inviterName != null ? inviterName : "Someone") + " invited you to join Vybe");
+            msg.setText("""
+                %s invited you to connect on Vybe — encrypted messaging, voice, 4K video calls, and meetings.
+                %s
+                Accept your invitation and create your account:
+                %s
+
+                This invitation link is single-use and expires in 7 days.
+
+                -- Vybe
+                """.formatted(
+                    inviterName != null ? inviterName : "A Vybe user",
+                    customNote,
+                    joinLink
+                ));
+            mailSender.send(msg);
+            log.info("Vybe invitation sent to: {}", toEmail);
+            return true;
+        } catch (Exception e) {
+            log.error("Failed to send Vybe invitation to {}: {}", toEmail, e.getMessage());
+            return false;
+        }
+    }
+
+    public void sendInvitationAccepted(String toEmail, String acceptedName) {
+        if (!emailEnabled || mailSender == null || toEmail == null) {
+            return;
+        }
+        try {
+            SimpleMailMessage msg = new SimpleMailMessage();
+            msg.setFrom(fromAddress);
+            msg.setTo(toEmail);
+            msg.setSubject(acceptedName + " joined Vybe from your invitation");
+            msg.setText("""
+                Good news! %s accepted your invitation and created a Vybe account.
+
+                Open Vybe to start chatting or jump on a call:
+                %s
+
+                -- Vybe
+                """.formatted(acceptedName, baseUrl));
+            mailSender.send(msg);
+        } catch (Exception e) {
+            log.error("Failed to send invitation accepted email to {}: {}", toEmail, e.getMessage());
+        }
+    }
+
     private String buildLockedEmailBody(Instant lockedAt, String ipAddress, String browserInfo) {
         return """
             Your account has been temporarily locked due to multiple failed login attempts.
