@@ -10,7 +10,7 @@ import MessageContextMenu from './MessageContextMenu.jsx';
 import TypingIndicator from './TypingIndicator.jsx';
 import EmptyState from '../ui/EmptyState.jsx';
 import Spinner from '../ui/Spinner.jsx';
-import { ShieldCheck } from 'lucide-react';
+import { MessageSquare, ShieldCheck, Sparkles } from 'lucide-react';
 import { messageService } from '../../services/message.service.js';
 import { reportService } from '../../services/report.service.js';
 
@@ -215,7 +215,7 @@ export default function MessageList({ conversation, onReply, onEdit, onOpenThrea
   if (!conversation) {
     return (
       <EmptyState
-        icon="💬"
+        icon={<MessageSquare className="h-6 w-6 text-muted-foreground" />}
         title="Select a conversation"
         description="Choose a chat from the sidebar or search for someone to start a new one."
       />
@@ -235,7 +235,7 @@ export default function MessageList({ conversation, onReply, onEdit, onOpenThrea
     }
     return (
       <EmptyState
-        icon="👋"
+        icon={<Sparkles className="h-6 w-6 text-primary" />}
         title={conversation.isGroup ? 'No messages yet' : `Say hi to ${convTitle}`}
         description="Messages you send will appear here, end-to-end encrypted."
       />

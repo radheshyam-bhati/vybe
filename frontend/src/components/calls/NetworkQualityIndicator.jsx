@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ChevronDown, Lightbulb } from 'lucide-react';
 import { mediaService, onMediaEvent } from '../../services/media.service.js';
 
 /**
@@ -42,17 +43,17 @@ export default function NetworkQualityIndicator() {
     critical: 'CRITICAL',
   };
 
-  const levelIcons = {
-    excellent: '🟢',
-    good: '🟢',
-    fair: '🟡',
-    poor: '🟠',
-    critical: '🔴',
+  const levelDots = {
+    excellent: 'bg-emerald-400',
+    good: 'bg-lime-400',
+    fair: 'bg-amber-400',
+    poor: 'bg-orange-400',
+    critical: 'bg-red-500',
   };
 
   const colorClass = levelColors[quality.level] || levelColors.fair;
   const label = levelLabels[quality.level] || quality.level.toUpperCase();
-  const icon = levelIcons[quality.level] || '⚪';
+  const dotClass = levelDots[quality.level] || 'bg-zinc-400';
 
   return (
     <div className={`network-quality-indicator ${colorClass} border rounded-xl backdrop-blur-sm transition-all duration-300`}>
@@ -62,10 +63,10 @@ export default function NetworkQualityIndicator() {
         className="flex items-center gap-2 p-2 pr-3 cursor-pointer select-none"
         aria-label={`Network quality: ${label}. Click for details.`}
       >
-        <span className="text-lg" aria-hidden="true">{icon}</span>
+        <span className={`h-2.5 w-2.5 rounded-full ${dotClass} shrink-0`} aria-hidden="true" />
         <span className="font-mono text-xs font-semibold">{label}</span>
         <span className="font-mono text-xs text-white/70">MOS {quality.mos}</span>
-        <span className="ml-auto text-[10px] text-white/50">▼</span>
+        <ChevronDown className={`ml-auto h-3.5 w-3.5 text-white/50 transition-transform ${expanded ? 'rotate-180' : ''}`} />
       </button>
 
       {/* Expanded details */}
@@ -105,8 +106,8 @@ export default function NetworkQualityIndicator() {
               <p className="text-[10px] text-white/60 uppercase tracking-wider mb-1">Recommendations</p>
               <ul className="space-y-1">
                 {quality.actions.map((action, i) => (
-                  <li key={i} className="flex items-center gap-1 text-[11px] text-white/80">
-                    <span className="text-white/40">💡</span>
+                  <li key={i} className="flex items-center gap-1.5 text-[11px] text-white/80">
+                    <Lightbulb className="h-3.5 w-3.5 text-amber-300/80 shrink-0" />
                     <span>{action}</span>
                   </li>
                 ))}

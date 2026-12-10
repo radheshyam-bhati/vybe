@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link2, Share2 } from 'lucide-react';
+import { Camera, Link2, Share2 } from 'lucide-react';
 import { useAuthStore } from '../store/authStore.js';
 import { useUiStore } from '../store/uiStore.js';
 import settingsService from '../services/settings.service.js';
@@ -131,7 +131,7 @@ export default function ProfilePage() {
                 title="Change avatar"
                 className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full border border-border bg-accent text-sm text-foreground shadow-lg transition hover:bg-zinc-800 disabled:opacity-60"
               >
-                {uploading ? <Spinner className="h-3.5 w-3.5" /> : '📷'}
+                {uploading ? <Spinner className="h-3.5 w-3.5" /> : <Camera className="h-3.5 w-3.5" />}
               </button>
               <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPickAvatar} />
             </div>

@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, CheckCheck, X } from 'lucide-react';
+import { Bell, Calendar, CheckCheck, MessageSquare, Phone, Users, X } from 'lucide-react';
 import { useNotificationStore } from '../../store/notificationStore.js';
 import { useUiStore } from '../../store/uiStore.js';
 import { useNavigate } from 'react-router-dom';
 
 function iconFor(n) {
   const t = (n.type || n.kind || '').toLowerCase();
-  if (t.includes('call')) return '📞';
-  if (t.includes('friend') || t.includes('request')) return '👥';
-  if (t.includes('meeting')) return '📅';
-  if (t.includes('message')) return '💬';
-  return '🔔';
+  if (t.includes('call')) return <Phone className="h-4 w-4 text-emerald-400" />;
+  if (t.includes('friend') || t.includes('request')) return <Users className="h-4 w-4 text-blue-400" />;
+  if (t.includes('meeting')) return <Calendar className="h-4 w-4 text-purple-400" />;
+  if (t.includes('message')) return <MessageSquare className="h-4 w-4 text-primary" />;
+  return <Bell className="h-4 w-4 text-muted-foreground" />;
 }
 
 function timeAgo(ts) {
@@ -112,7 +112,9 @@ export default function NotificationCenter() {
                     n.isRead ? 'opacity-60' : ''
                   }`}
                 >
-                  <span className="mt-0.5 text-base">{iconFor(n)}</span>
+                  <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent/60">
+                    {iconFor(n)}
+                  </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-medium text-foreground">
                       {n.title || n.type || 'Notification'}

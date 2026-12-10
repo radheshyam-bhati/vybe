@@ -1,5 +1,14 @@
+import { Gamepad2, MousePointerClick, Square, MousePointer, Eye, Pencil, Mic } from 'lucide-react';
 import { useCallStore } from '../../store/callStore.js';
 import { MODE_INFO, RemoteControlMode } from '../../services/remoteControl.service.js';
+
+const MODE_ICONS = {
+  [RemoteControlMode.FULL]: Gamepad2,
+  [RemoteControlMode.MOUSE_ONLY]: MousePointer,
+  [RemoteControlMode.VIEW_ONLY]: Eye,
+  [RemoteControlMode.ANNOTATE]: Pencil,
+  [RemoteControlMode.PRESENTER]: Mic,
+};
 
 /**
  * Remote Control Indicator Banner
@@ -13,6 +22,7 @@ export default function RemoteControlIndicator({ session, onRevoke, onChangeMode
   if (!session || session.status !== 'active') return null;
 
   const modeInfo = MODE_INFO[session.mode] || MODE_INFO[RemoteControlMode.FULL];
+  const ModeIcon = MODE_ICONS[session.mode] || Gamepad2;
   const otherName = isTarget ? session.controllerName : session.targetName;
 
   return (
@@ -23,8 +33,8 @@ export default function RemoteControlIndicator({ session, onRevoke, onChangeMode
             {/* Status indicator */}
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse"></span>
-              <span className="text-sm font-medium text-white">
-                {isTarget ? '🎮' : '🎯'}
+              <span className="text-white">
+                {isTarget ? <Gamepad2 className="h-4 w-4" /> : <MousePointerClick className="h-4 w-4" />}
               </span>
             </div>
 
@@ -41,8 +51,9 @@ export default function RemoteControlIndicator({ session, onRevoke, onChangeMode
             </div>
 
             {/* Mode badge */}
-            <span className={`px-2 py-1 rounded-full text-xs font-medium border ${modeInfo.color} border-current/30 bg-current/10 whitespace-nowrap flex-shrink-0`}>
-              {modeInfo.icon} {modeInfo.label}
+            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${modeInfo.color} border-current/30 bg-current/10 whitespace-nowrap flex-shrink-0`}>
+              <ModeIcon className="h-3.5 w-3.5" />
+              <span>{modeInfo.label}</span>
             </span>
           </div>
 
@@ -57,7 +68,7 @@ export default function RemoteControlIndicator({ session, onRevoke, onChangeMode
               >
                 {Object.entries(RemoteControlMode).map(([key, value]) => (
                   <option key={value} value={value}>
-                    {MODE_INFO[value].icon} {MODE_INFO[value].label}
+                    {MODE_INFO[value].label}
                   </option>
                 ))}
               </select>
@@ -66,9 +77,10 @@ export default function RemoteControlIndicator({ session, onRevoke, onChangeMode
             {/* Revoke/Stop button */}
             <button
               onClick={onRevoke}
-              className="px-3 py-1.5 rounded-lg bg-red-600/90 text-white text-sm font-medium hover:bg-red-500 transition-colors flex items-center gap-1"
+              className="px-3 py-1.5 rounded-lg bg-red-600/90 text-white text-sm font-medium hover:bg-red-500 transition-colors flex items-center gap-1.5"
             >
-              {isTarget ? '🛑 Stop Sharing' : '🛑 Stop Control'}
+              <Square className="h-3.5 w-3.5 fill-current" />
+              <span>{isTarget ? 'Stop Sharing' : 'Stop Control'}</span>
             </button>
           </div>
         </div>

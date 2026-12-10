@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { X, Search, Users, Loader2 } from 'lucide-react';
+import { X, Search, Users, Loader2, Check } from 'lucide-react';
 import { useFriendStore } from '../../store/friendStore.js';
 import { useConversationStore } from '../../store/conversationStore.js';
 import { useUiStore } from '../../store/uiStore.js';
@@ -145,7 +145,7 @@ export default function CreateGroupDialog({ onClose }) {
                       sel ? 'border-primary bg-primary text-primary-foreground' : 'border-border'
                     }`}
                   >
-                    {sel ? '✓' : ''}
+                    {sel ? <Check size={12} /> : null}
                   </span>
                 </button>
               );

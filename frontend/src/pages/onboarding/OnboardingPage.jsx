@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Check, ShieldCheck } from 'lucide-react';
 import { cryptoService } from '../../services/crypto.service.js';
 import { useAuthStore } from '../../store/authStore.js';
 import { useUiStore } from '../../store/uiStore.js';
@@ -49,15 +50,15 @@ export default function OnboardingPage() {
   };
 
   const finish = () => {
-    toast('Encryption ready 🔐', 'success');
+    toast('Encryption ready', 'success');
     navigate('/');
   };
 
   if (state === 'keys') {
     return (
       <div className="flex flex-col items-center gap-5 py-10 text-center">
-        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10 text-3xl">
-          🔐
+        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+          <ShieldCheck className="h-8 w-8" />
         </div>
         <div>
           <h2 className="text-lg font-semibold text-foreground">Generating encryption keys</h2>
@@ -93,7 +94,14 @@ export default function OnboardingPage() {
         </div>
 
         <Button variant="secondary" className="w-full" onClick={copyPhrase}>
-          {copied ? 'Copied ✓' : 'Copy phrase'}
+          {copied ? (
+            <span className="inline-flex items-center gap-1.5">
+              <Check className="h-4 w-4" />
+              <span>Copied</span>
+            </span>
+          ) : (
+            'Copy phrase'
+          )}
         </Button>
 
         <label className="flex items-start gap-3 rounded-xl border border-border bg-accent/50 p-3 text-sm text-foreground">
