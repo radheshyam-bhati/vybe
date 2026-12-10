@@ -83,6 +83,7 @@ public class ContentSecurityPolicyFilter implements Filter {
         boolean isHtmlPage = path != null
                 && !path.startsWith("/api/")
                 && !path.startsWith("/ws/")
+                && !path.equals("/health")
                 && isHtmlPath(path);
 
         if (isHtmlPage) {
