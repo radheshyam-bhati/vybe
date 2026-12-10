@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Users, Lock, Settings } from 'lucide-react';
+import { Plus, Users, Lock, Settings, UserPlus } from 'lucide-react';
 import { useConversationStore, activeConversation } from '../../store/conversationStore.js';
 import { useFriendStore } from '../../store/friendStore.js';
 import { useAuthStore } from '../../store/authStore.js';
@@ -13,6 +13,7 @@ import Avatar from '../../components/ui/Avatar.jsx';
 import ConversationList from '../../components/sidebar/ConversationList.jsx';
 import ContactList from '../../components/sidebar/ContactList.jsx';
 import CreateGroupDialog from '../../components/sidebar/CreateGroupDialog.jsx';
+import InvitePeopleModal from '../../components/sidebar/InvitePeopleModal.jsx';
 import ChatWindow from '../../components/chat/ChatWindow.jsx';
 import ContextPanel from '../../components/chat/ContextPanel.jsx';
 
@@ -44,6 +45,7 @@ export default function HomePage() {
   const hasActive = useConversationStore((s) => !!s.activeConversationId);
   const [tab, setTab] = useState('hub');
   const [showGroupDialog, setShowGroupDialog] = useState(false);
+  const [showInviteModal, setShowInviteModal] = useState(false);
   const toastedEmpty = useRef(false);
   const isDesktop = useMediaQuery('(min-width: 1024px)');
   const contextOpen = useUiStore((s) => s.contextPanelOpen);
@@ -92,30 +94,38 @@ export default function HomePage() {
     <div className="flex h-full w-full">
       {/* Middle Pane: Conversation Hub & Active Contacts */}
       <section
-        className={`w-full shrink-0 flex-col border-r border-border bg-secondary md:w-80 md:flex ${
+        className={`w-full shrink-0 flex-col border-r border-border bg-secondary md:w-88 lg:w-96 md:flex ${
           showListOnMobile ? 'flex' : 'hidden'
         }`}
       >
         {/* Workspace Header */}
         <div className="flex items-center justify-between border-b border-border p-4">
           <div>
-            <h1 className="font-heading text-lg font-bold tracking-tight">Vybe Space</h1>
+            <h1 className="font-heading text-lg font-bold tracking-tight">Vybe Chat</h1>
             <p className="flex items-center gap-1 text-xs text-muted-foreground">
               <Lock size={10} className="text-emerald-500" /> E2E Encrypted
             </p>
           </div>
           <div className="flex items-center gap-1.5">
             <button
+              onClick={() => setShowInviteModal(true)}
+              className="flex h-8 items-center gap-1 rounded-lg bg-primary/15 px-2.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/25"
+              title="Find or invite people"
+            >
+              <UserPlus size={14} />
+              <span className="hidden sm:inline">Invite</span>
+            </button>
+            <button
               onClick={() => setShowGroupDialog(true)}
-              className="flex h-8 w-8 items-center justify-center rounded-md bg-accent text-foreground transition-colors hover:text-primary"
+              className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-foreground transition-colors hover:text-primary"
               title="New group"
             >
               <Users size={16} />
             </button>
             <button
-              onClick={() => document.getElementById('conv-search')?.focus()}
-              className="flex h-8 w-8 items-center justify-center rounded-md bg-accent text-foreground transition-colors hover:text-primary"
-              title="New conversation"
+              onClick={() => setShowInviteModal(true)}
+              className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-foreground transition-colors hover:text-primary"
+              title="New chat"
             >
               <Plus size={18} />
             </button>
@@ -190,6 +200,7 @@ export default function HomePage() {
       )}
 
       {showGroupDialog && <CreateGroupDialog onClose={() => setShowGroupDialog(false)} />}
+      {showInviteModal && <InvitePeopleModal onClose={() => setShowInviteModal(false)} />}
     </div>
   );
 }

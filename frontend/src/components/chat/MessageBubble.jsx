@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { CheckCheck, FileText, Download, Pencil, ExternalLink } from 'lucide-react';
+import { Check, CheckCheck, FileText, Download, Pencil, ExternalLink, Video } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import Avatar from '../ui/Avatar.jsx';
 import { cryptoService } from '../../services/crypto.service.js';
 import { attachmentService } from '../../services/attachment.service.js';
@@ -140,6 +141,51 @@ function LinkPreviewCard({ url, isOwn }) {
   );
 }
 
+function MeetingInviteCard({ content, isOwn }) {
+  const navigate = useNavigate();
+  if (!content) return null;
+  const match = String(content).match(/(?:https?:\/\/[^\s]+)?(\/meeting\/([A-Za-z0-9_-]+))/);
+  if (!match) return null;
+  const joinPath = match[1];
+
+  return (
+    <div
+      className={`mt-2 flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 ${
+        isOwn
+          ? 'border-primary-foreground/25 bg-primary-foreground/10 text-primary-foreground'
+          : 'border-border bg-card text-foreground'
+      }`}
+    >
+      <div className="flex min-w-0 items-center gap-2.5">
+        <div
+          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+            isOwn ? 'bg-primary-foreground/20' : 'bg-primary/15 text-primary'
+          }`}
+        >
+          <Video size={15} />
+        </div>
+        <div className="min-w-0">
+          <p className="truncate text-[11px] font-semibold">Vybe Meeting Room</p>
+          <p className={`truncate text-[10px] ${isOwn ? 'text-primary-foreground/75' : 'text-muted-foreground'}`}>
+            Tap to join video & audio
+          </p>
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={() => navigate(joinPath)}
+        className={`shrink-0 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-opacity hover:opacity-90 ${
+          isOwn
+            ? 'bg-primary-foreground text-primary'
+            : 'bg-primary text-primary-foreground'
+        }`}
+      >
+        Join
+      </button>
+    </div>
+  );
+}
+
 export default function MessageBubble({
   message,
   isOwn,
@@ -222,6 +268,7 @@ export default function MessageBubble({
           ) : (
             <>
               <MessageContent content={message.content} />
+              <MeetingInviteCard content={message.content} isOwn={isOwn} />
               <LinkPreviewCard url={firstUrl(message.content)} isOwn={isOwn} />
             </>
           )}
@@ -252,7 +299,7 @@ export default function MessageBubble({
             ) : message.status === 'delivered' ? (
               <CheckCheck size={12} className="text-muted-foreground" />
             ) : (
-              <span className="text-muted-foreground">✓</span>
+              <Check size={12} className="text-muted-foreground" />
             )}
           </div>
         )}

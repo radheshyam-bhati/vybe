@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Search, Video, Phone, Info, ChevronLeft, UserPlus, X } from 'lucide-react';
+import { Search, Video, Phone, Info, ChevronLeft, UserPlus, CalendarPlus, X } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore.js';
 import { useUiStore } from '../../store/uiStore.js';
 import { useCallStore } from '../../store/callStore.js';
 import { callService } from '../../services/call.service.js';
 import { mediaService } from '../../services/media.service.js';
+import { realtime } from '../../services/realtime.js';
 import Avatar from '../ui/Avatar.jsx';
 
 export default function ChatHeader({ conversation, onBack, searchOpen, onToggleSearch }) {
@@ -14,6 +15,7 @@ export default function ChatHeader({ conversation, onBack, searchOpen, onToggleS
   const [guestInviteOpen, setGuestInviteOpen] = useState(false);
   const [guestEmail, setGuestEmail] = useState('');
   const [guestInviteBusy, setGuestInviteBusy] = useState(false);
+  const [shareMeetingBusy, setShareMeetingBusy] = useState(false);
   if (!conversation) return null;
 
   const other = (conversation.members || []).find((m) => m.id !== me?.id);
@@ -79,6 +81,31 @@ export default function ChatHeader({ conversation, onBack, searchOpen, onToggleS
       toast(e.message || 'Could not start the guest call', 'error');
     } finally {
       setGuestInviteBusy(false);
+    }
+  };
+
+  const shareMeetingInChat = async () => {
+    setShareMeetingBusy(true);
+    try {
+      const created = await callService.createMeeting(
+        `${name} — Quick Meeting`,
+        new Date().toISOString(),
+        conversation.id
+      );
+      const m = created?.data || created;
+      if (m?.joinUrl) {
+        const link = `${window.location.origin}${m.joinUrl}`;
+        await realtime.sendMessage(
+          conversation.id,
+          `Join our Vybe meeting "${m.title}": ${link}`,
+          {}
+        );
+        toast('Meeting link shared in chat', 'success');
+      }
+    } catch (e) {
+      toast(e.message || 'Could not create meeting', 'error');
+    } finally {
+      setShareMeetingBusy(false);
     }
   };
 
@@ -150,6 +177,14 @@ export default function ChatHeader({ conversation, onBack, searchOpen, onToggleS
             </button>
           </>
         )}
+        <button
+          onClick={shareMeetingInChat}
+          disabled={shareMeetingBusy}
+          className="rounded-md p-2 text-muted-foreground transition-all hover:bg-accent hover:text-foreground disabled:opacity-50"
+          title="Create & share meeting in chat"
+        >
+          <CalendarPlus size={18} />
+        </button>
         <button
           onClick={() => setGuestInviteOpen(true)}
           className="rounded-md p-2 text-muted-foreground transition-all hover:bg-accent hover:text-foreground"
