@@ -125,25 +125,6 @@ services:
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
-      # File storage (note: free-tier disks are ephemeral; attach a Render Disk at /data/uploads for persistent media)
-      - key: FILE_STORAGE_PATH
-        value: /data/uploads
-      - key: CLAMAV_ENABLED
-        value: "false"
-      # WebAuthn / Passkeys (must match the production domain)
-      - key: WEBAUTHN_RP_ID
-        value: calling-system.cv
-      - key: WEBAUTHN_ALLOWED_ORIGINS
-        value: https://calling-system.cv
-      # Redis (required by prod profile caching & health checks)
-      - key: REDIS_HOST
-        sync: false
-      - key: REDIS_PORT
-        value: "6379"
-      - key: REDIS_PASSWORD
-        sync: false
-      - key: REDIS_SSL
-        value: "true"
 
 databases:
   - name: vybe-db
