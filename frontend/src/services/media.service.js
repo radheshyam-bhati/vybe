@@ -27,6 +27,9 @@ let listeners = new Set();
 let qualityMonitorInterval = null;
 let currentNetworkQuality = null;
 let lastAdaptedTier = null;
+let activeSpeakerSids = new Set();
+const attachedAudioElements = new Map(); // trackSid -> HTMLAudioElement
+const selectedDevices = { audioinput: '', videoinput: '', audiooutput: '' };
 
 const CONNECT_TIMEOUT_MS = 20_000;
 
@@ -63,7 +66,51 @@ function clearRoomState() {
   activeKind = null;
   currentNetworkQuality = null;
   lastAdaptedTier = null;
+  activeSpeakerSids = new Set();
+  attachedAudioElements.forEach((el) => {
+    try { el.remove(); } catch {}
+  });
+  attachedAudioElements.clear();
   stopQualityMonitoring();
+}
+
+function getPublicationBySource(participant, source) {
+  if (!participant) return null;
+  if (typeof participant.getTrackPublication === 'function') {
+    const direct = participant.getTrackPublication(source);
+    if (direct) return direct;
+  }
+  const pubs = participant.trackPublications ? [...participant.trackPublications.values()] : [];
+  return pubs.find((p) => p?.source === source) || null;
+}
+
+function buildParticipantSnapshot(p) {
+  const micPub = getPublicationBySource(p, 'microphone');
+  const camPub = getPublicationBySource(p, 'camera');
+  const ssPub = getPublicationBySource(p, 'screen_share');
+  return {
+    sid: p.sid,
+    identity: p.identity,
+    name: p.name || p.identity,
+    isLocal: !!p.isLocal,
+    isSpeaking: activeSpeakerSids.has(p.sid) || !!p.isSpeaking,
+    audioEnabled: micPub ? !micPub.isMuted : false,
+    videoEnabled: camPub ? !camPub.isMuted && !!(camPub.track || camPub.isSubscribed) : false,
+    screenSharing: ssPub ? !ssPub.isMuted && !!(ssPub.track || ssPub.isSubscribed) : false,
+    connectionQuality: p.connectionQuality ?? null,
+  };
+}
+
+function emitParticipantsSnapshot(r) {
+  if (!r) return;
+  const list = [
+    buildParticipantSnapshot(r.localParticipant),
+    ...[...r.remoteParticipants.values()].map(buildParticipantSnapshot),
+  ];
+  emit('participants-changed', {
+    participants: list,
+    remoteCount: r.remoteParticipants.size,
+  });
 }
 
 /**
@@ -147,28 +194,95 @@ async function joinRoom(url, token, { kind, publishAudio, publishVideo }) {
     },
   });
 
-  // Track events
+  // Track & participant events
   r.on(RoomEvent.TrackSubscribed, (track, pub, participant) => {
+    const source = track.source || pub?.source || track.kind;
+    if (track.kind === 'audio') {
+      const audioEl = track.attach();
+      audioEl.autoplay = true;
+      audioEl.playsInline = true;
+      audioEl.style.display = 'none';
+      document.body.appendChild(audioEl);
+      attachedAudioElements.set(track.sid, audioEl);
+      if (selectedDevices.audiooutput && typeof audioEl.setSinkId === 'function') {
+        audioEl.setSinkId(selectedDevices.audiooutput).catch(() => {});
+      }
+      emitParticipantsSnapshot(r);
+      return;
+    }
     const el = track.attach();
-    emit('track-subscribed', { track, publication: pub, participant, element: el });
+    emit('track-subscribed', { track, publication: pub, participant, element: el, source, kind: track.kind });
+    emitParticipantsSnapshot(r);
   });
-  r.on(RoomEvent.TrackUnsubscribed, (track) => {
+  r.on(RoomEvent.TrackUnsubscribed, (track, pub, participant) => {
+    const source = track.source || pub?.source || track.kind;
     track.detach();
-    emit('track-unsubscribed', { track });
+    const audioEl = attachedAudioElements.get(track.sid);
+    if (audioEl) {
+      try { audioEl.remove(); } catch {}
+      attachedAudioElements.delete(track.sid);
+    }
+    emit('track-unsubscribed', { track, publication: pub, participant, source, kind: track.kind });
+    emitParticipantsSnapshot(r);
+  });
+  r.on(RoomEvent.TrackMuted, (pub, participant) => {
+    emit('track-muted', { publication: pub, participant });
+    emitParticipantsSnapshot(r);
+  });
+  r.on(RoomEvent.TrackUnmuted, (pub, participant) => {
+    emit('track-unmuted', { publication: pub, participant });
+    emitParticipantsSnapshot(r);
+  });
+  r.on(RoomEvent.TrackPublished, () => emitParticipantsSnapshot(r));
+  r.on(RoomEvent.TrackUnpublished, () => emitParticipantsSnapshot(r));
+  r.on(RoomEvent.LocalTrackPublished, (pub) => {
+    const source = pub?.source || pub?.track?.source;
+    if (source === 'camera' && pub.track) {
+      emit('local-track-published', { publication: pub, source, element: pub.track.attach() });
+    } else if (source === 'screen_share' && pub.track) {
+      screenShareEnabled = true;
+      useCallStore.getState().setScreenShare(true);
+      emit('local-track-published', { publication: pub, source, element: pub.track.attach() });
+    } else if (source === 'microphone') {
+      audioEnabled = !pub.isMuted;
+      useCallStore.getState().setMuted(!audioEnabled);
+    }
+    emitParticipantsSnapshot(r);
+  });
+  r.on(RoomEvent.LocalTrackUnpublished, (pub) => {
+    const source = pub?.source || pub?.track?.source;
+    if (pub?.track) pub.track.detach();
+    if (source === 'screen_share') {
+      screenShareEnabled = false;
+      useCallStore.getState().setScreenShare(false);
+      emit('local-track-unpublished', { publication: pub, source });
+    } else if (source === 'camera') {
+      videoEnabled = false;
+      useCallStore.getState().setVideoOff(true);
+      emit('local-track-unpublished', { publication: pub, source });
+    }
+    emitParticipantsSnapshot(r);
+  });
+  r.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
+    activeSpeakerSids = new Set((speakers || []).map((s) => s.sid));
+    emitParticipantsSnapshot(r);
   });
   r.on(RoomEvent.ParticipantConnected, (p) => {
     emit('participant-connected', p);
     emit('count-changed', r.remoteParticipants.size);
+    emitParticipantsSnapshot(r);
   });
   r.on(RoomEvent.ParticipantDisconnected, (p) => {
     emit('participant-disconnected', p);
     emit('count-changed', r.remoteParticipants.size);
+    emitParticipantsSnapshot(r);
   });
   r.on(RoomEvent.Reconnecting, () => {
     emit('reconnecting', {});
   });
   r.on(RoomEvent.Reconnected, () => {
     emit('reconnected', {});
+    emitParticipantsSnapshot(r);
   });
   r.on(RoomEvent.Disconnected, () => {
     emit('disconnected', {});
@@ -207,6 +321,14 @@ async function joinRoom(url, token, { kind, publishAudio, publishVideo }) {
   }
 
   room = r;
+
+  // Sync actual published state after initial join
+  audioEnabled = r.localParticipant.isMicrophoneEnabled;
+  videoEnabled = r.localParticipant.isCameraEnabled;
+  useCallStore.getState().setMuted(!audioEnabled);
+  useCallStore.getState().setVideoOff(!videoEnabled);
+  emitParticipantsSnapshot(r);
+  emit('count-changed', r.remoteParticipants.size);
 
   // Configure Opus encoder on published audio track
   if (publishAudio) {
@@ -455,17 +577,33 @@ export function getNetworkQuality() {
 
 export async function toggleMute() {
   if (!room) return false;
-  audioEnabled = !audioEnabled;
-  await room.localParticipant.setMicrophoneEnabled(audioEnabled).catch(() => {});
+  const target = !audioEnabled;
+  try {
+    await room.localParticipant.setMicrophoneEnabled(target);
+    audioEnabled = room.localParticipant.isMicrophoneEnabled;
+  } catch (e) {
+    console.warn('[Media] toggleMute failed:', e);
+    useUiStore.getState().toast(e?.message || 'Microphone permission denied or unavailable', 'error');
+    audioEnabled = room.localParticipant.isMicrophoneEnabled;
+  }
   useCallStore.getState().setMuted(!audioEnabled);
+  emitParticipantsSnapshot(room);
   return !audioEnabled;
 }
 
 export async function toggleVideo() {
   if (!room) return false;
-  videoEnabled = !videoEnabled;
-  await room.localParticipant.setCameraEnabled(videoEnabled).catch(() => {});
+  const target = !videoEnabled;
+  try {
+    await room.localParticipant.setCameraEnabled(target);
+    videoEnabled = room.localParticipant.isCameraEnabled;
+  } catch (e) {
+    console.warn('[Media] toggleVideo failed:', e);
+    useUiStore.getState().toast(e?.message || 'Camera permission denied or unavailable', 'error');
+    videoEnabled = room.localParticipant.isCameraEnabled;
+  }
   useCallStore.getState().setVideoOff(!videoEnabled);
+  emitParticipantsSnapshot(room);
   return !videoEnabled;
 }
 
@@ -512,10 +650,51 @@ export function onMediaEvent(fn) {
   return () => listeners.delete(fn);
 }
 
+export function isAudioOutputSelectionSupported() {
+  return typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype;
+}
+
+export async function getDevicePermissions() {
+  const result = { microphone: 'unknown', camera: 'unknown' };
+  if (typeof navigator === 'undefined' || !navigator.permissions?.query) return result;
+  for (const name of ['microphone', 'camera']) {
+    try {
+      const status = await navigator.permissions.query({ name });
+      result[name] = status.state; // 'granted' | 'denied' | 'prompt'
+    } catch {
+      result[name] = 'unknown';
+    }
+  }
+  return result;
+}
+
+export function onDeviceChange(fn) {
+  if (typeof navigator === 'undefined' || !navigator.mediaDevices?.addEventListener) {
+    return () => {};
+  }
+  navigator.mediaDevices.addEventListener('devicechange', fn);
+  return () => navigator.mediaDevices.removeEventListener('devicechange', fn);
+}
+
+export function getSelectedDevices() {
+  return { ...selectedDevices };
+}
+
+export function getParticipantSnapshots() {
+  if (!room) return [];
+  return [
+    buildParticipantSnapshot(room.localParticipant),
+    ...[...room.remoteParticipants.values()].map(buildParticipantSnapshot),
+  ];
+}
+
 /**
  * Enumerate available media devices (mic, camera, speaker).
  */
 export async function listMediaDevices() {
+  if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) {
+    return { audioinput: [], videoinput: [], audiooutput: [] };
+  }
   const devices = await navigator.mediaDevices.enumerateDevices();
   return {
     audioinput: devices.filter((d) => d.kind === 'audioinput'),
@@ -530,11 +709,26 @@ export async function listMediaDevices() {
  * @param {string} deviceId
  */
 export async function switchDevice(kind, deviceId) {
-  if (!room || !deviceId) return;
-  await room.switchActiveDevice(kind, deviceId, true).catch((e) => {
+  if (!deviceId) return false;
+  selectedDevices[kind] = deviceId;
+  if (kind === 'audiooutput') {
+    if (!isAudioOutputSelectionSupported()) {
+      useUiStore.getState().toast('Speaker selection is not supported in this browser', 'info');
+      return false;
+    }
+    for (const audioEl of attachedAudioElements.values()) {
+      await audioEl.setSinkId(deviceId).catch(() => {});
+    }
+  }
+  if (!room) return true;
+  try {
+    await room.switchActiveDevice(kind, deviceId, true);
+    return true;
+  } catch (e) {
     console.warn('[Media] device switch failed:', e);
     useUiStore.getState().toast('Could not switch device', 'error');
-  });
+    return false;
+  }
 }
 
 export const mediaService = {
@@ -545,11 +739,16 @@ export const mediaService = {
   getRoom,
   getActiveKind,
   getParticipants,
+  getParticipantSnapshots,
   toggleMute,
   toggleVideo,
   toggleScreenShare,
   listMediaDevices,
   switchDevice,
+  getDevicePermissions,
+  onDeviceChange,
+  isAudioOutputSelectionSupported,
+  getSelectedDevices,
   getNetworkQuality,
   onMediaEvent,
   getSignaling: () => signalingService
