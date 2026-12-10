@@ -2,6 +2,7 @@ package com.pscp.config;
 
 import com.pscp.security.AdminAuthFilter;
 import com.pscp.security.RateLimitFilter;
+import com.pscp.security.UserAuthFilter;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -28,6 +29,7 @@ public class SecurityConfig {
 
     private final AdminAuthFilter adminAuthFilter;
     private final RateLimitFilter rateLimitFilter;
+    private final ObjectProvider<UserAuthFilter> userAuthFilterProvider;
     private final ObjectProvider<OAuth2SuccessHandler> oAuth2SuccessHandlerProvider;
     private final ObjectProvider<ClientRegistrationRepository> clientRegistrationRepositoryProvider;
 
@@ -38,10 +40,12 @@ public class SecurityConfig {
     private boolean strictApiAuth;
 
     public SecurityConfig(AdminAuthFilter adminAuthFilter, RateLimitFilter rateLimitFilter,
+                          ObjectProvider<UserAuthFilter> userAuthFilterProvider,
                           ObjectProvider<OAuth2SuccessHandler> oAuth2SuccessHandlerProvider,
                           ObjectProvider<ClientRegistrationRepository> clientRegistrationRepositoryProvider) {
         this.adminAuthFilter = adminAuthFilter;
         this.rateLimitFilter = rateLimitFilter;
+        this.userAuthFilterProvider = userAuthFilterProvider;
         this.oAuth2SuccessHandlerProvider = oAuth2SuccessHandlerProvider;
         this.clientRegistrationRepositoryProvider = clientRegistrationRepositoryProvider;
     }
@@ -81,7 +85,14 @@ public class SecurityConfig {
                     auth.anyRequest().permitAll();
                 })
                 .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
-                .addFilterBefore(adminAuthFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(adminAuthFilter, UsernamePasswordAuthenticationFilter.class);
+
+        UserAuthFilter userAuthFilter = userAuthFilterProvider.getIfAvailable();
+        if (userAuthFilter != null) {
+            http.addFilterBefore(userAuthFilter, UsernamePasswordAuthenticationFilter.class);
+        }
+
+        http
                 .headers(headers -> {
                     headers
                             .frameOptions(frame -> frame.deny())
