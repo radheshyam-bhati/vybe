@@ -223,6 +223,15 @@ export default function CallPanel() {
     };
   }, [resetAutoHideTimer]);
 
+  // Sync connected state if room already connected before CallPanel mounted
+  useEffect(() => {
+    const r = mediaService.getRoom();
+    if (r && (r.state === 'connected' || mediaService.isInCall())) {
+      useCallStore.getState().setConnected(true);
+      setParticipants(mediaService.getParticipantSnapshots());
+    }
+  }, [activeCall?.callId]);
+
   // Subscribe to media events
   useEffect(() => {
     const unsub = onMediaEvent((event, payload) => {
@@ -512,12 +521,12 @@ export default function CallPanel() {
 
   const gridColsClass =
     remoteParticipants.length === 0
-      ? 'grid-cols-1 max-w-4xl mx-auto'
+      ? 'grid-cols-1 w-full h-full'
       : remoteParticipants.length === 1
-      ? 'grid-cols-1 md:grid-cols-2'
+      ? 'grid-cols-1 md:grid-cols-2 w-full h-full'
       : remoteParticipants.length <= 3
-      ? 'grid-cols-1 sm:grid-cols-2'
-      : 'grid-cols-2 lg:grid-cols-3';
+      ? 'grid-cols-1 sm:grid-cols-2 w-full h-full'
+      : 'grid-cols-2 lg:grid-cols-3 w-full h-full';
 
   return (
     <div
@@ -603,7 +612,7 @@ export default function CallPanel() {
           )}
 
           {/* Stage Inner */}
-          <div className={`relative flex min-h-0 flex-1 flex-col ${immersiveMode ? 'p-2' : 'p-3 sm:p-4'} pb-20`}>
+          <div className={`relative flex min-h-0 flex-1 flex-col ${immersiveMode ? 'p-1.5' : 'p-2 sm:p-3'}`}>
             {isPresenting ? (
               /* ── INTELLIGENT PRESENTATION MODE ── */
               <div className="flex min-h-0 flex-1 flex-col gap-3">
@@ -708,39 +717,55 @@ export default function CallPanel() {
               </div>
             ) : (
               /* ── RESPONSIVE VIDEO GRID ── */
-              <div className={`grid h-full min-h-0 flex-1 auto-rows-fr gap-3 sm:gap-4 ${gridColsClass}`}>
+              <div className={`grid h-full w-full min-h-0 flex-1 auto-rows-fr gap-2.5 sm:gap-3 ${gridColsClass}`}>
                 {remoteParticipants.length === 0 ? (
-                  <div className="relative flex min-h-[260px] flex-col items-center justify-center overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-900 shadow-sm dark:border-white/10">
-                    {!videoOff && (
+                  <div className="relative flex h-full w-full min-h-[260px] items-center justify-center overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-950 shadow-sm dark:border-white/10">
+                    {!videoOff ? (
                       <video
                         ref={localRef}
                         autoPlay
                         muted
                         playsInline
-                        className="absolute inset-0 h-full w-full -scale-x-100 object-cover opacity-90"
+                        className="h-full w-full -scale-x-100 object-contain"
                       />
-                    )}
-                    <div className="relative z-10 flex flex-col items-center gap-3 rounded-2xl bg-black/55 px-6 py-5 text-center backdrop-blur-md">
-                      <Avatar name={user?.displayName || activeCall.peerName || 'You'} src={user?.avatarUrl} size="xl" />
-                      <div>
-                        <p className="font-heading text-sm font-semibold text-white">
-                          {connected ? 'Waiting for others to join…' : 'Joining room…'}
-                        </p>
-                        <p className="mt-1 text-xs text-zinc-300">
-                          {isMeeting
-                            ? 'Share the meeting link using Invite below.'
-                            : 'Ringing participant…'}
-                        </p>
+                    ) : (
+                      <div className="flex flex-col items-center gap-3">
+                        <Avatar name={user?.displayName || activeCall.peerName || 'You'} src={user?.avatarUrl} size="xl" />
+                        <span className="text-xs font-medium text-zinc-400">Your camera is off</span>
                       </div>
-                      {isMeeting && (
-                        <button
-                          onClick={() => setShowInviteModal(true)}
-                          className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-500"
-                        >
-                          <UserPlus size={14} />
-                          <span>Invite People</span>
-                        </button>
-                      )}
+                    )}
+
+                    {/* Show centered joining card ONLY while genuinely connecting */}
+                    {!connected && (
+                      <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/50 backdrop-blur-xs">
+                        <div className="flex items-center gap-2.5 rounded-2xl bg-black/75 px-5 py-3 text-xs font-medium text-white">
+                          <Spinner size={15} />
+                          <span>Joining room…</span>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Non-blocking corner status pill once connected (never covers face) */}
+                    {connected && (
+                      <div className="absolute top-3 left-3 z-10 flex items-center gap-2 rounded-full bg-black/65 px-3 py-1.5 text-xs text-white backdrop-blur-md">
+                        <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                        <span>{isMeeting ? 'Waiting for others to join' : 'Ringing…'}</span>
+                        {isMeeting && (
+                          <button
+                            onClick={() => setShowInviteModal(true)}
+                            className="ml-1 inline-flex items-center gap-1 rounded-full bg-blue-600 px-2.5 py-0.5 text-[11px] font-medium text-white transition-colors hover:bg-blue-500"
+                          >
+                            <UserPlus size={11} />
+                            <span>Invite</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Self name & mute badge */}
+                    <div className="absolute bottom-3 left-3 z-10 flex items-center gap-2 rounded-full bg-black/65 px-3 py-1 text-xs font-medium text-white backdrop-blur-md">
+                      <span>You</span>
+                      {muted && <MicOff size={12} className="text-red-400" />}
                     </div>
                   </div>
                 ) : (
@@ -750,14 +775,14 @@ export default function CallPanel() {
                       return (
                         <div
                           key={p.sid}
-                          className={`relative flex min-h-[180px] items-center justify-center overflow-hidden rounded-2xl border bg-zinc-900 shadow-sm transition-all ${
+                          className={`relative flex h-full w-full min-h-[180px] items-center justify-center overflow-hidden rounded-2xl border bg-zinc-950 shadow-sm transition-all ${
                             p.isSpeaking
                               ? 'border-blue-500 ring-2 ring-blue-500/40'
                               : 'border-zinc-200 dark:border-white/10'
                           }`}
                         >
                           {el && p.videoEnabled ? (
-                            <VideoElementHost element={el} className="h-full w-full object-cover" />
+                            <VideoElementHost element={el} className="h-full w-full object-contain" />
                           ) : (
                             <div className="flex flex-col items-center gap-2.5">
                               <Avatar name={p.name} size="xl" />
@@ -773,9 +798,9 @@ export default function CallPanel() {
                     })}
 
                     {/* Self Camera Tile */}
-                    <div className="relative flex min-h-[180px] items-center justify-center overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-900 shadow-sm dark:border-white/10">
+                    <div className="relative flex h-full w-full min-h-[180px] items-center justify-center overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-950 shadow-sm dark:border-white/10">
                       {!videoOff ? (
-                        <video ref={localRef} autoPlay muted playsInline className="h-full w-full -scale-x-100 object-cover" />
+                        <video ref={localRef} autoPlay muted playsInline className="h-full w-full -scale-x-100 object-contain" />
                       ) : (
                         <div className="flex flex-col items-center gap-2">
                           <Avatar name={user?.displayName || 'You'} src={user?.avatarUrl} size="lg" />
