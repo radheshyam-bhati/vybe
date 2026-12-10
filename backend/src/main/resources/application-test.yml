@@ -36,11 +36,7 @@ vybe:
     # require a verified email in the test profile.
     require-email-verified: false
   cors:
-    allowed-origins:
-      - http://localhost:8080
-      - http://localhost:3000
-      - http://127.0.0.1:8080
-      - http://127.0.0.1:3000
+    allowed-origins: ${CORS_ORIGINS:http://localhost:8080,http://localhost:3000,http://127.0.0.1:8080,http://127.0.0.1:3000}
   vapid:
     public-key: "test-public-key"
     private-key: "test-private-key"
@@ -83,11 +79,7 @@ vybe:
       max-per-ip: 100
       max-per-device: 10
     origin:
-      allowed-origins:
-        - http://localhost:8080
-        - http://localhost:3000
-        - http://127.0.0.1:8080
-        - http://127.0.0.1:3000
+      allowed-origins: ${WS_ALLOWED_ORIGINS:${CORS_ORIGINS:http://localhost:8080,http://localhost:3000,http://127.0.0.1:8080,http://127.0.0.1:3000}}
 
 logging:
   level:

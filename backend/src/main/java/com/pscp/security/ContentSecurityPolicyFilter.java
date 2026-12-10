@@ -39,14 +39,14 @@ public class ContentSecurityPolicyFilter implements Filter {
             ? "'self' 'nonce-" + nonce + "'"
             : scriptSrc.replace("{nonce}", nonce);
         String styles = styleSrc.isBlank()
-            ? "'self' 'unsafe-inline'"
+            ? "'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com"
             : styleSrc.replace("{nonce}", nonce);
         return "default-src 'self'; " +
             "script-src " + scripts + "; " +
             "style-src " + styles + "; " +
             "font-src 'self' https://fonts.gstatic.com; " +
             "img-src 'self' data: blob: https://www.gstatic.com https://lh3.googleusercontent.com; " +
-            "connect-src 'self' ws: wss: https://accounts.google.com; " +
+            "connect-src 'self' ws: wss: https://accounts.google.com https://*.livekit.cloud https://fonts.googleapis.com https://fonts.gstatic.com; " +
             "media-src 'self' blob:; " +
             "frame-src 'self' https://accounts.google.com;";
     }
