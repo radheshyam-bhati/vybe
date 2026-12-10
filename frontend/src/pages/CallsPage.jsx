@@ -45,6 +45,8 @@ export default function CallsPage() {
   const [inviteFor, setInviteFor] = useState(null); // meeting id with open email form
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteBusy, setInviteBusy] = useState(false);
+  const [instantBusy, setInstantBusy] = useState(false);
+  const [instantMeeting, setInstantMeeting] = useState(null);
 
   const loadAll = async () => {
     setLoading(true);
@@ -90,6 +92,30 @@ export default function CallsPage() {
       toast(e.message || 'Could not start the call', 'error');
     } finally {
       setStartBusy(false);
+    }
+  };
+
+  const createInstantLink = async () => {
+    setInstantBusy(true);
+    try {
+      const created = await callService.createMeeting(
+        `Instant Call (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`,
+        new Date().toISOString(),
+        selectedConv || null
+      );
+      setInstantMeeting(created);
+      const link = created?.joinUrl ? `${window.location.origin}${created.joinUrl}` : null;
+      if (link && navigator.clipboard) {
+        await navigator.clipboard.writeText(link).catch(() => {});
+        toast('Call link created & copied!', 'success');
+      } else {
+        toast('Call link created!', 'success');
+      }
+      loadAll();
+    } catch (e) {
+      toast(e.message || 'Could not create call link', 'error');
+    } finally {
+      setInstantBusy(false);
     }
   };
 
@@ -216,14 +242,26 @@ export default function CallsPage() {
         {tab === 'calls' ? (
           <>
             <section className="max-w-2xl space-y-4 rounded-xl border border-border bg-card p-6">
-              <h2 className="text-sm font-bold text-foreground">Start a call</h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-bold text-foreground">Start a call</h2>
+                <Button
+                  variant="secondary"
+                  disabled={instantBusy}
+                  onClick={createInstantLink}
+                >
+                  <Link2 size={14} /> {instantBusy ? 'Creating…' : 'Create call link'}
+                </Button>
+              </div>
+
               <div className="flex flex-wrap items-center gap-3">
                 <select
                   value={selectedConv}
                   onChange={(e) => setSelectedConv(e.target.value)}
                   className={`${inputCls} min-w-52 flex-1 bg-input`}
                 >
-                  <option value="">Choose a conversation…</option>
+                  <option value="">
+                    {conversations.length === 0 ? 'No conversations yet…' : 'Choose a conversation…'}
+                  </option>
                   {conversations.map((c) => (
                     <option key={c.id} value={c.id}>{convName(c)}</option>
                   ))}
@@ -242,6 +280,34 @@ export default function CallsPage() {
                   <Video size={14} /> Video call
                 </Button>
               </div>
+
+              {conversations.length === 0 && (
+                <p className="text-xs text-muted-foreground">
+                  No conversations yet — add a friend in Workspace, or click <strong className="text-foreground">Create call link</strong> above to invite anyone.
+                </p>
+              )}
+
+              {instantMeeting && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-brand-500/30 bg-brand-500/10 px-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-foreground">{instantMeeting.title}</p>
+                    <p className="truncate font-mono text-[11px] text-muted-foreground">
+                      {meetingLink(instantMeeting)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button variant="secondary" onClick={() => copyMeetingLink(instantMeeting)}>
+                      <Link2 size={13} /> Copy
+                    </Button>
+                    <Button variant="secondary" onClick={() => shareMeeting(instantMeeting)}>
+                      <Share2 size={13} /> Share
+                    </Button>
+                    <Button onClick={() => joinMeeting(instantMeeting)}>
+                      <Video size={13} /> Join now
+                    </Button>
+                  </div>
+                </div>
+              )}
             </section>
 
             <section className="space-y-3">
