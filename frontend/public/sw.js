@@ -7,7 +7,7 @@
 // during an earlier bug the backend corrupted /assets/index-*.js, and this SW
 // caches assets cache-first, so a stale corrupted bundle could be served
 // forever. A new cache name makes every client fetch a clean copy.
-const CACHE_NAME = 'vybe-v4';
+const CACHE_NAME = 'vybe-v5';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -61,6 +61,9 @@ self.addEventListener('fetch', (event) => {
 
   // Skip cross-origin requests (Google Fonts, LiveKit Cloud, Google GSI, etc.)
   if (url.origin !== self.location.origin) return;
+
+  // Never intercept API or WebSocket requests in the service worker
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/ws/')) return;
 
   // Never intercept Vite dev server modules or HMR requests
   if (

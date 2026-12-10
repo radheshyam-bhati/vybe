@@ -13,19 +13,30 @@ function csrfStore() {
   };
 }
 
+let csrfInFlight = null;
+
 async function fetchCsrfToken() {
-  try {
-    const res = await fetch(`${API_BASE}/api/csrf`, { credentials: 'include' });
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (data?.token) {
-      csrfStore().set(data.token);
-      if (data.headerName) csrfStore().setHeader(data.headerName);
+  if (csrfInFlight) return csrfInFlight;
+  csrfInFlight = (async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/csrf`, {
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (data?.token) {
+        csrfStore().set(data.token);
+        if (data.headerName) csrfStore().setHeader(data.headerName);
+      }
+      return data?.token || null;
+    } catch {
+      return null;
+    } finally {
+      csrfInFlight = null;
     }
-    return data?.token || null;
-  } catch {
-    return null;
-  }
+  })();
+  return csrfInFlight;
 }
 
 export async function ensureCsrfToken() {
@@ -78,6 +89,10 @@ export async function api(method, path, { body, headers = {}, formData, raw = fa
     err.status = res.status;
     err.data = data;
     throw err;
+  }
+
+  if (res.ok && /^\/api\/auth\/(login|google|signup|logout)/.test(path)) {
+    csrfStore().clear();
   }
 
   if (raw) return { res, data };
