@@ -46,6 +46,9 @@ services:
       - LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET:-devsecret}
       - CSP_SCRIPT_SRC=${CSP_SCRIPT_SRC:-'self' https://cdn.tailwindcss.com https://unpkg.com https://cdn.jsdelivr.net 'nonce-{nonce}'}
       - CORS_ORIGINS=${CORS_ORIGINS:-https://${DOMAIN:-localhost}}
+      - WEBAUTHN_RP_ID=${WEBAUTHN_RP_ID:-${DOMAIN:-localhost}}
+      - WEBAUTHN_ALLOWED_ORIGINS=${WEBAUTHN_ALLOWED_ORIGINS:-https://${DOMAIN:-localhost}}
+      - CLAMAV_ENABLED=${CLAMAV_ENABLED:-false}
     volumes:
       - uploads_data:/data/uploads
     depends_on:

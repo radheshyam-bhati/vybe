@@ -36,12 +36,55 @@ services:
           property: password
       - key: CORS_ORIGINS
         value: https://calling-system.cv
+      - key: APP_BASE_URL
+        value: https://calling-system.cv
+      # Admin access is synchronized from these values on every startup.
+      - key: VYBE_ADMIN_EMAIL
+        sync: false
+      - key: VYBE_ADMIN_USERNAME
+        sync: false
+      - key: VYBE_ADMIN_PASSWORD
+        sync: false
+      # SMTP provider credentials (set in the Render dashboard)
+      - key: EMAIL_ENABLED
+        value: "true"
+      - key: EMAIL_HOST
+        sync: false
+      - key: EMAIL_PORT
+        value: "587"
+      - key: EMAIL_USERNAME
+        sync: false
+      - key: EMAIL_PASSWORD
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_SMTP_AUTH
+        value: "true"
+      - key: EMAIL_SMTP_STARTTLS
+        value: "true"
+      - key: EMAIL_SMTP_STARTTLS_REQUIRED
+        value: "true"
       - key: RATE_LIMIT_MAX
         value: "200"
       - key: RATE_LIMIT_WINDOW
         value: "60"
+      # File storage (note: free-tier disks are ephemeral; attach a Render Disk at /data/uploads for persistent media)
       - key: FILE_STORAGE_PATH
         value: /data/uploads
+      - key: CLAMAV_ENABLED
+        value: "false"
+      # WebAuthn / Passkeys (must match the production domain)
+      - key: WEBAUTHN_RP_ID
+        value: calling-system.cv
+      - key: WEBAUTHN_ALLOWED_ORIGINS
+        value: https://calling-system.cv
+      # Redis (required by prod profile caching & health checks)
+      - key: REDIS_HOST
+        sync: false
+      - key: REDIS_PORT
+        value: "6379"
+      - key: REDIS_PASSWORD
+        sync: false
       # TURN Server (Metered.ca free tier: 500MB/month)
       # Sign up at https://metered.ca to get credentials
       - key: TURN_URL
@@ -54,7 +97,7 @@ services:
       # Point these at your media server URL and API credentials. The identity
       # of the media layer is never exposed to end users.
       - key: LIVEKIT_URL
-        value: ""
+        sync: false
       - key: LIVEKIT_API_KEY
         sync: false
       - key: LIVEKIT_API_SECRET
@@ -80,14 +123,23 @@ services:
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
-      # Rate limiting
-      - key: RATE_LIMIT_MAX
-        value: "200"
-      - key: RATE_LIMIT_WINDOW
-        value: "60"
-      # File storage
+      # File storage (note: free-tier disks are ephemeral; attach a Render Disk at /data/uploads for persistent media)
       - key: FILE_STORAGE_PATH
         value: /data/uploads
+      - key: CLAMAV_ENABLED
+        value: "false"
+      # WebAuthn / Passkeys (must match the production domain)
+      - key: WEBAUTHN_RP_ID
+        value: calling-system.cv
+      - key: WEBAUTHN_ALLOWED_ORIGINS
+        value: https://calling-system.cv
+      # Redis (required by prod profile caching & health checks)
+      - key: REDIS_HOST
+        sync: false
+      - key: REDIS_PORT
+        value: "6379"
+      - key: REDIS_PASSWORD
+        sync: false
 
 databases:
   - name: vybe-db
