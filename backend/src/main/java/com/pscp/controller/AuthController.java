@@ -117,7 +117,27 @@ public class AuthController {
         securityLogger.log("SIGNUP_COMPLETED", user.getEmail(), user.getId(),
                 httpRequest.getRemoteAddr(), httpRequest.getHeader("User-Agent"), "/api/auth/signup");
 
-        return ResponseEntity.status(201).body(Map.of("success", true, "data", UserDto.fromEntity(user)));
+        Device device = new Device();
+        device.setUser(user);
+        device.setDeviceUuid(UUID.randomUUID().toString());
+        device.setDeviceName("Web Browser");
+        device.setTrusted(true);
+        device = deviceRepository.save(device);
+
+        String rawSessionToken = sessionService.createSession(
+                user, device, httpRequest.getRemoteAddr(), httpRequest.getHeader("User-Agent"));
+
+        ResponseCookie cookie = ResponseCookie.from(SESSION_COOKIE, rawSessionToken)
+                .httpOnly(true)
+                .secure(true)
+                .path("/")
+                .maxAge(Duration.ofDays(COOKIE_MAX_AGE_DAYS))
+                .sameSite("Strict")
+                .build();
+
+        return ResponseEntity.status(201)
+                .header(HttpHeaders.SET_COOKIE, cookie.toString())
+                .body(Map.of("success", true, "data", UserDto.fromEntity(user)));
     }
 
     @PostMapping("/resend-verification")
@@ -180,7 +200,10 @@ public class AuthController {
                 ipAddress, userAgent, endpoint);
 
         if (!result.success()) {
-            return ResponseEntity.status(401).body(Map.of("success", false, "message", result.errorMessage()));
+            return ResponseEntity.status(401).body(Map.of(
+                    "success", false,
+                    "message", result.errorMessage(),
+                    "accountNotFound", result.accountNotFound()));
         }
 
         User user = result.user();

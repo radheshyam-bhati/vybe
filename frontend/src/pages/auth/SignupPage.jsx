@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { User, Mail, Lock, ShieldCheck } from 'lucide-react';
 import { authService } from '../../services/auth.service.js';
@@ -20,23 +20,32 @@ function FieldIcon({ children }) {
 
 export default function SignupPage() {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const googleLogin = useAuthStore((s) => s.googleLogin);
   const toast = useUiStore((s) => s.toast);
   const [googleLoading, setGoogleLoading] = useState(false);
 
-  const { register, handleSubmit, formState: { errors, isSubmitting }, getValues } = useForm();
+  const { register, handleSubmit, formState: { errors, isSubmitting }, getValues } = useForm({
+    defaultValues: { email: params.get('email') || '' }
+  });
 
   const onSignup = async (values) => {
     try {
-      await authService.signup({
+      const user = await authService.signup({
         email: values.email,
         username: values.username,
         password: values.password,
         displayName: values.displayName
       });
-      toast('Account created — check your email to verify', 'success');
-      navigate('/verify-email?email=' + encodeURIComponent(values.email));
+      useAuthStore.setState({ user, status: 'authed', mfa: null });
+      toast('Account created!', 'success');
+      navigate('/');
     } catch (e) {
+      if (e?.status === 409 && e?.message?.toLowerCase().includes('email')) {
+        toast('This email already exists — please sign in', 'error');
+        navigate('/login?email=' + encodeURIComponent(values.email));
+        return;
+      }
       toast(e.message || 'Signup failed', 'error');
     }
   };
@@ -134,15 +143,19 @@ export default function SignupPage() {
             <input
               type="password"
               required
-              placeholder="Min. 8 characters"
+              placeholder="Min. 12 chars (A-Z, a-z, 0-9, !@#$)"
               autoComplete="new-password"
               className={inputCls}
               {...register('password', {
                 required: 'Password is required',
                 validate: (v) =>
-                  /[A-Za-z]/.test(v) && /[0-9]/.test(v) && v.length >= 8
+                  v.length >= 12 &&
+                  /[A-Z]/.test(v) &&
+                  /[a-z]/.test(v) &&
+                  /[0-9]/.test(v) &&
+                  /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(v)
                     ? true
-                    : 'At least 8 characters with letters and numbers'
+                    : 'Min. 12 chars with uppercase, lowercase, number, and symbol'
               })}
             />
           </div>

@@ -44,7 +44,9 @@ export default function LoginPage() {
   const [useBackupCode, setUseBackupCode] = useState(false);
   const [authed, setAuthed] = useState(false);
 
-  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm();
+  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({
+    defaultValues: { login: params.get('email') || '' }
+  });
   const mfaForm = useForm();
 
   const dest = params.get('next') || '/';
@@ -57,6 +59,11 @@ export default function LoginPage() {
       setAuthed(true);
       setTimeout(() => navigate(dest), 900);
     } catch (e) {
+      if (e?.data?.accountNotFound && identifier?.includes('@')) {
+        toast('No account found with this email — redirecting to Sign Up', 'info');
+        navigate('/signup?email=' + encodeURIComponent(identifier));
+        return;
+      }
       setError(e.message || 'Login failed');
       toast(e.message || 'Login failed', 'error');
     }

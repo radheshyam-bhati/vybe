@@ -35,16 +35,12 @@ public class LoginService {
         this.passwordMigrationService = passwordMigrationService;
     }
 
-    public record LoginResult(boolean success, User user, String errorMessage, boolean mfaRequired, String mfaToken) {
+    public record LoginResult(boolean success, User user, String errorMessage, boolean mfaRequired, String mfaToken, boolean accountNotFound) {
         public LoginResult(boolean success, User user, String errorMessage) {
-            this(success, user, errorMessage, false, null);
+            this(success, user, errorMessage, false, null, false);
         }
         public LoginResult(boolean success, User user, String errorMessage, boolean mfaRequired, String mfaToken) {
-            this.success = success;
-            this.user = user;
-            this.errorMessage = errorMessage;
-            this.mfaRequired = mfaRequired;
-            this.mfaToken = mfaToken;
+            this(success, user, errorMessage, mfaRequired, mfaToken, false);
         }
     }
 
@@ -59,7 +55,7 @@ public class LoginService {
         }
 
         if (userOpt.isEmpty()) {
-            return new LoginResult(false, null, "Invalid email or password.");
+            return new LoginResult(false, null, "Invalid email or password.", false, null, true);
         }
 
         User user = userOpt.get();
