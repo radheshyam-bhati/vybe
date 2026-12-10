@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Monitor, Smartphone, ShieldCheck, KeyRound, Fingerprint, Trash2 } from 'lucide-react';
+import { Camera, Monitor, Smartphone, ShieldCheck, KeyRound, Fingerprint, Trash2, Pencil } from 'lucide-react';
 import { useAuthStore } from '../store/authStore.js';
 import { useUiStore } from '../store/uiStore.js';
 import settingsService from '../services/settings.service.js';
