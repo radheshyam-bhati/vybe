@@ -115,47 +115,9 @@ public class ReportController {
         return ResponseEntity.ok(Map.of("success", true, "data", messageReportToMap(report), "message", "Message reported."));
     }
 
-    @GetMapping("/admin/reports/message")
-    @Transactional(readOnly = true)
-    public ResponseEntity<?> listMessageReports(@RequestParam(required = false) String status,
-                                                  HttpServletRequest request) {
-        var userOpt = sessionExtractor.extractUser(request);
-        if (userOpt.isEmpty()) {
-            return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
-        }
-
-        var reports = status != null && !status.isBlank()
-                ? messageReportRepository.findByStatusOrderByCreatedAtDesc(status)
-                : messageReportRepository.findAll();
-
-        var list = ((java.util.List<MessageReport>) reports).stream().map(this::messageReportToMap).toList();
-        return ResponseEntity.ok(Map.of("success", true, "data", list));
-    }
-
-    @PatchMapping("/admin/reports/{id}/resolve")
-    @Transactional
-    public ResponseEntity<?> resolveMessageReport(@PathVariable UUID id,
-                                                    @RequestBody Map<String, String> body,
-                                                    HttpServletRequest request) {
-        var userOpt = sessionExtractor.extractUser(request);
-        if (userOpt.isEmpty()) {
-            return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
-        }
-
-        var opt = messageReportRepository.findById(id);
-        if (opt.isEmpty()) {
-            return ResponseEntity.status(404).body(Map.of("success", false, "message", "Report not found."));
-        }
-
-        MessageReport report = opt.get();
-        report.setStatus(body.getOrDefault("status", "RESOLVED"));
-        report.setResolution(body.get("resolution"));
-        report.setResolvedBy(userOpt.get());
-        report.setResolvedAt(java.time.Instant.now());
-        messageReportRepository.save(report);
-
-        return ResponseEntity.ok(Map.of("success", true, "data", messageReportToMap(report)));
-    }
+    // Message-report review lives under /api/admin/message-reports (admin
+    // session required). The previous /admin/* routes here were reachable by
+    // any authenticated user and have been removed.
 
     private Map<String, Object> messageReportToMap(MessageReport report) {
         Map<String, Object> map = new LinkedHashMap<>();

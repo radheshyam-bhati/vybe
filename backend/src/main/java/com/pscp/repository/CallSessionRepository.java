@@ -13,11 +13,13 @@ import java.util.UUID;
 @Repository
 public interface CallSessionRepository extends JpaRepository<CallSession, UUID> {
 
-    List<CallSession> findByConversationId(UUID conversationId);
+    @Query("SELECT c FROM CallSession c WHERE c.conversation.id = :conversationId")
+    List<CallSession> findByConversationId(@Param("conversationId") UUID conversationId);
 
-    List<CallSession> findByCallerId(UUID callerId);
+    @Query("SELECT c FROM CallSession c WHERE c.caller.id = :callerId")
+    List<CallSession> findByCallerId(@Param("callerId") UUID callerId);
 
-    @Query("SELECT c FROM CallSession c WHERE c.conversationId = :conversationId AND c.status IN ('INITIATED', 'RINGING', 'CONNECTED')")
+    @Query("SELECT c FROM CallSession c WHERE c.conversation.id = :conversationId AND c.status IN ('INITIATED', 'RINGING', 'CONNECTED')")
     Optional<CallSession> findActiveCallByConversation(@Param("conversationId") UUID conversationId);
 
     List<CallSession> findByStatus(String status);

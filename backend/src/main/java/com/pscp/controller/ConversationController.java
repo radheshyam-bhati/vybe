@@ -400,12 +400,16 @@ public class ConversationController {
                 .map(m -> m.getUser().getDisplayName())
                 .orElse("Unknown");
 
-        var memberList = members.stream().map(m -> Map.<String, Object>of(
-                "id", m.getUser().getId().toString(),
-                "displayName", m.getUser().getDisplayName(),
-                "role", m.getRole(),
-                "joinedAt", m.getJoinedAt().toString()
-        )).toList();
+        var memberList = members.stream().map(m -> {
+            Map<String, Object> mm = new LinkedHashMap<>();
+            mm.put("id", m.getUser().getId().toString());
+            mm.put("displayName", m.getUser().getDisplayName());
+            mm.put("role", m.getRole());
+            mm.put("roleId", m.getRoleId() != null ? m.getRoleId().toString() : null);
+            mm.put("username", m.getUser().getUsername());
+            mm.put("joinedAt", m.getJoinedAt().toString());
+            return mm;
+        }).toList();
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("id", conv.getId().toString());

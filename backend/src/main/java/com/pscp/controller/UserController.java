@@ -25,6 +25,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -199,7 +200,7 @@ public class UserController {
         }
 
         User currentUser = userOpt.get();
-        var users = userRepository.findByUsernameContainingIgnoreCase(query.trim());
+        var users = userRepository.searchUsers(query.trim());
         var list = users.stream()
                 .filter(u -> !u.getId().equals(currentUser.getId()))
                 .map(u -> {
@@ -222,5 +223,32 @@ public class UserController {
                 .toList();
 
         return ResponseEntity.ok(Map.of("success", true, "data", list));
+    }
+
+    /**
+     * Public-safe profile lookup by username — powers shareable profile links
+     * (/u/{username}). Returns only fields safe to show to any authenticated
+     * user; private fields (email, settings) are never exposed here.
+     */
+    @GetMapping("/users/by-username/{username}")
+    public ResponseEntity<?> getPublicProfile(@PathVariable String username, HttpServletRequest request) {
+        var userOpt = sessionExtractor.extractUser(request);
+        if (userOpt.isEmpty()) {
+            return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
+        }
+
+        var user = userRepository.findByUsername(username);
+        if (user.isEmpty()) {
+            return ResponseEntity.status(404).body(Map.of("success", false, "message", "User not found."));
+        }
+
+        User u = user.get();
+        Map<String, Object> profile = new LinkedHashMap<>();
+        profile.put("id", u.getId().toString());
+        profile.put("username", u.getUsername());
+        profile.put("displayName", u.getDisplayName());
+        profile.put("avatarUrl", u.getAvatarUrl());
+        profile.put("statusMessage", u.getStatusMessage());
+        return ResponseEntity.ok(Map.of("success", true, "data", profile));
     }
 }

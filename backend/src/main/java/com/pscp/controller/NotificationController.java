@@ -79,7 +79,7 @@ public class NotificationController {
             return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
         }
 
-        int count = notificationRepository.countByUserIdAndReadFalse(userOpt.get().getId());
+        long count = notificationRepository.countByUserIdAndReadFalse(userOpt.get().getId());
 
         return ResponseEntity.ok(Map.of("success", true, "data", Map.of("count", count)));
     }

@@ -70,6 +70,12 @@ spring:
   mail:
     host: ${EMAIL_HOST:localhost}
     port: ${EMAIL_PORT:1025}
+    username: ${EMAIL_USERNAME:}
+    password: ${EMAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${EMAIL_SMTP_AUTH:false}
+      mail.smtp.starttls.enable: ${EMAIL_SMTP_STARTTLS:false}
+      mail.smtp.starttls.required: ${EMAIL_SMTP_STARTTLS_REQUIRED:false}
 
 logging:
   level:
@@ -139,8 +145,17 @@ vybe:
   support-email: ${SUPPORT_EMAIL:support@vybe.local}
   mfa:
     issuer: ${MFA_ISSUER:Vybe}
+  webauthn:
+    # Passkey relying-party config. rp-id must be the registrable domain the
+    # app is served from (localhost for dev; the real domain in production).
+    rp-id: ${WEBAUTHN_RP_ID:localhost}
+    rp-name: ${WEBAUTHN_RP_NAME:Vybe}
+    # Comma-separated origins allowed to perform WebAuthn ceremonies.
+    allowed-origins: ${WEBAUTHN_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:8080,http://localhost:3000,https://localhost}
   admin:
     password: ${VYBE_ADMIN_PASSWORD:}
+    email: ${VYBE_ADMIN_EMAIL:admin@vybe.local}
+    username: ${VYBE_ADMIN_USERNAME:admin}
   websocket:
     rate-limit:
       upgrade:

@@ -1,81 +1,42 @@
 package com.pscp.entity;
 
 import jakarta.persistence.*;
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UuidGenerator;
-
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "admins", indexes = {
-    @Index(name = "idx_admins_user", columnList = "user_id", unique = true),
-    @Index(name = "idx_admins_email", columnList = "email", unique = true)
-})
+@Table(name = "admins")
 public class Admin {
 
     @Id
-    @UuidGenerator
-    @Column(name = "id", updatable = false, nullable = false)
+    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(name = "user_id", nullable = false)
-    private UUID userId;
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id", nullable = false, unique = true)
+    private User user;
 
-    @Email
-    @NotBlank
-    @Size(max = 254)
-    @Column(name = "email", nullable = false, unique = true)
-    private String email;
+    @Column(nullable = false, length = 20)
+    private String role = "ADMIN";
 
-    @NotBlank
-    @Size(max = 100)
-    @Column(name = "name", nullable = false)
-    private String name;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "role", nullable = false, length = 20)
-    private Role role = Role.ADMIN;
-
-    @Column(name = "is_active", nullable = false)
+    @Column(nullable = false)
     private boolean isActive = true;
 
-    @CreationTimestamp
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
-    @Column(name = "last_login")
-    private Instant lastLogin;
-
-    public enum Role {
-        SUPER_ADMIN, ADMIN, MODERATOR
+    @PrePersist
+    protected void onCreate() {
+        createdAt = Instant.now();
     }
 
-    // Getters and setters
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
-
-    public UUID getUserId() { return userId; }
-    public void setUserId(UUID userId) { this.userId = userId; }
-
-    public String getEmail() { return email; }
-    public void setEmail(String email) { this.email = email; }
-
-    public String getName() { return name; }
-    public void setName(String name) { this.name = name; }
-
-    public Role getRole() { return role; }
-    public void setRole(Role role) { this.role = role; }
-
+    public User getUser() { return user; }
+    public void setUser(User user) { this.user = user; }
+    public String getRole() { return role; }
+    public void setRole(String role) { this.role = role; }
     public boolean isActive() { return isActive; }
     public void setActive(boolean active) { isActive = active; }
-
     public Instant getCreatedAt() { return createdAt; }
-    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
-
-    public Instant getLastLogin() { return lastLogin; }
-    public void setLastLogin(Instant lastLogin) { this.lastLogin = lastLogin; }
 }

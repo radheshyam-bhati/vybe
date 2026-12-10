@@ -11,6 +11,14 @@ public class KeyBundleResponse {
 
     public KeyBundleResponse() {}
 
+    public KeyBundleResponse(String identityPublicKey, String signedPrekey,
+                             String signedPrekeySignature, String oneTimePrekey) {
+        this.identityPublicKey = identityPublicKey;
+        this.signedPrekey = signedPrekey;
+        this.signedPrekeySignature = signedPrekeySignature;
+        this.oneTimePrekey = oneTimePrekey;
+    }
+
     public String getIdentityPublicKey() { return identityPublicKey; }
     public void setIdentityPublicKey(String identityPublicKey) { this.identityPublicKey = identityPublicKey; }
     public String getIdentitySigningPublicKey() { return identitySigningPublicKey; }

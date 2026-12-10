@@ -17,11 +17,18 @@ public interface ReportRepository extends JpaRepository<Report, UUID> {
 
     Page<Report> findByStatusOrderByCreatedAtDesc(String status, Pageable pageable);
 
-    List<Report> findByReporterId(UUID reporterId);
+    Page<Report> findByStatus(String status, Pageable pageable);
 
-    List<Report> findByReportedId(UUID reportedId);
+    List<Report> findByStatus(String status);
 
-    Optional<Report> findByIdAndReporterId(UUID id, UUID reporterId);
+    @Query("SELECT r FROM Report r WHERE r.reporter.id = :reporterId")
+    List<Report> findByReporterId(@Param("reporterId") UUID reporterId);
+
+    @Query("SELECT r FROM Report r WHERE r.reportedUser.id = :reportedId")
+    List<Report> findByReportedId(@Param("reportedId") UUID reportedId);
+
+    @Query("SELECT r FROM Report r WHERE r.id = :id AND r.reporter.id = :reporterId")
+    Optional<Report> findByIdAndReporterId(@Param("id") UUID id, @Param("reporterId") UUID reporterId);
 
     @Query("SELECT r FROM Report r WHERE r.status = 'PENDING' ORDER BY r.createdAt ASC")
     List<Report> findPendingReports();

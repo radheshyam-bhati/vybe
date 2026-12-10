@@ -22,6 +22,18 @@
         <flyway.version>10.10.0</flyway.version>
     </properties>
 
+    <dependencyManagement>
+        <dependencies>
+            <!-- webauthn4j-core (Jackson 3) requires jackson-annotations 2.22+;
+                 Spring Boot's BOM pins 2.15.x which lacks JsonSerializeAs. -->
+            <dependency>
+                <groupId>com.fasterxml.jackson.core</groupId>
+                <artifactId>jackson-annotations</artifactId>
+                <version>2.22</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <dependencies>
         <!-- Web -->
         <dependency>
@@ -137,6 +149,13 @@
             <version>1.17.2</version>
         </dependency>
 
+        <!-- WebAuthn / Passkeys -->
+        <dependency>
+            <groupId>com.webauthn4j</groupId>
+            <artifactId>webauthn4j-core</artifactId>
+            <version>0.32.1.RELEASE</version>
+        </dependency>
+
         <!-- Caffeine cache -->
         <dependency>
             <groupId>com.github.ben-manes.caffeine</groupId>
@@ -204,6 +223,14 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <maxErrors>5000</maxErrors>
+                </configuration>
             </plugin>
 
             <plugin>
@@ -303,6 +330,9 @@
 
             maven-clean-plugin:clean (clean-frontend-output):    runs in initialize
             exec-maven-plugin:exec   (build-frontend):           runs in generate-resources
+            maven-resources-plugin:copy-resources (copy-frontend):
+                reads ../frontend/dist, which is outside the project base
+                directory; m2e cannot map it and reports a spurious warning
         -->
         <pluginManagement>
             <plugins>
@@ -333,6 +363,19 @@
                                         <versionRange>[3.1.0,)</versionRange>
                                         <goals>
                                             <goal>exec</goal>
+                                        </goals>
+                                    </pluginExecutionFilter>
+                                    <action>
+                                        <ignore/>
+                                    </action>
+                                </pluginExecution>
+                                <pluginExecution>
+                                    <pluginExecutionFilter>
+                                        <groupId>org.apache.maven.plugins</groupId>
+                                        <artifactId>maven-resources-plugin</artifactId>
+                                        <versionRange>[3.3.1,)</versionRange>
+                                        <goals>
+                                            <goal>copy-resources</goal>
                                         </goals>
                                     </pluginExecutionFilter>
                                     <action>

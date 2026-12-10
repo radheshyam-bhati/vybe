@@ -45,15 +45,21 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
     private final UserRepository userRepository;
     private final ConversationMemberRepository memberRepository;
     private final ModerationService moderationService;
+    private final com.pscp.repository.ConversationRepository conversationRepository;
+    private final com.pscp.repository.MessageReactionRepository reactionRepository;
 
     public ChatWebSocketHandler(MessageRepository messageRepository,
                                  UserRepository userRepository,
                                  ConversationMemberRepository memberRepository,
-                                 ModerationService moderationService) {
+                                 ModerationService moderationService,
+                                 com.pscp.repository.ConversationRepository conversationRepository,
+                                 com.pscp.repository.MessageReactionRepository reactionRepository) {
         this.messageRepository = messageRepository;
         this.userRepository = userRepository;
         this.memberRepository = memberRepository;
         this.moderationService = moderationService;
+        this.conversationRepository = conversationRepository;
+        this.reactionRepository = reactionRepository;
     }
 
     @PostConstruct
@@ -221,6 +227,9 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         // Build the forward payload (shared across all recipients)
         var forward = buildForwardPayload(sender, payload, conversationId);
 
+        // Persist the message so conversation history survives reloads.
+        persistMessage(sender, payload, conversationId, msgType, isFileMessage, isEncrypted);
+
         // Send to each online recipient; store offline for offline ones
         for (UUID recipientId : recipients) {
             WebSocketSession recipientSession = userSessions.get(recipientId);
@@ -346,7 +355,26 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         UUID conversationId = parseUUID(payload.get("conversationId"));
         UUID targetMessageId = parseUUID(payload.get("messageId"));
         String reaction = (String) payload.get("reaction");
-        if (conversationId == null || targetMessageId == null || reaction == null) return;
+        if (conversationId == null || targetMessageId == null) return;
+
+        // Persist the reaction so it survives reloads (same rules as the REST endpoint).
+        try {
+            var existing = reactionRepository.findByMessageIdAndUserId(targetMessageId, user.getId());
+            if (reaction == null || reaction.isBlank()) {
+                existing.forEach(reactionRepository::delete);
+            } else if (!existing.isEmpty()) {
+                existing.get(0).setReaction(reaction);
+                reactionRepository.save(existing.get(0));
+            } else {
+                var mr = new com.pscp.entity.MessageReaction();
+                mr.setMessageId(targetMessageId);
+                mr.setUserId(user.getId());
+                mr.setReaction(reaction);
+                reactionRepository.save(mr);
+            }
+        } catch (Exception e) {
+            log.warn("Failed to persist reaction on message {}: {}", targetMessageId, e.getMessage());
+        }
 
         var recipients = getGroupRecipients(conversationId, user.getId());
         var forward = new LinkedHashMap<String, Object>();
@@ -380,7 +408,15 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         forward.put("conversationId", conversationId.toString());
         forward.put("ciphertext", payload.get("ciphertext"));
         forward.put("iv", payload.get("iv"));
+        forward.put("messageNum", payload.get("messageNum"));
+        forward.put("ratchetKey", payload.get("ratchetKey"));
+        forward.put("usedOpkKeyId", payload.get("usedOpkKeyId"));
+        forward.put("content", payload.get("content"));
         forward.put("timestamp", System.currentTimeMillis());
+
+        // Persist so thread history survives reloads (same path as message.send).
+        persistMessage(user, payload, conversationId, null, false,
+                payload.get("ciphertext") != null && payload.get("iv") != null);
 
         for (UUID rid : recipients) {
             WebSocketSession rs = userSessions.get(rid);
@@ -439,6 +475,76 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
             }
         }
         return result;
+    }
+
+    // ── Message Persistence ────────────────────────────────────────────────
+
+    /**
+     * Persist a WebSocket message into the conversation history. Uses the same
+     * combined-payload encoding as offline storage so messageToMap can decode
+     * it back into ciphertext/iv/ratchet fields for the E2EE client.
+     */
+    private void persistMessage(User sender, Map<String, Object> payload, UUID conversationId,
+                                String msgType, boolean isFileMessage, boolean isEncrypted) {
+        if (conversationId == null) return;
+        try {
+            var convOpt = conversationRepository.findById(conversationId);
+            if (convOpt.isEmpty()) return;
+
+            Message msg = new Message();
+            msg.setConversation(convOpt.get());
+            msg.setSender(sender);
+
+            String type;
+            byte[] stored;
+            if (isFileMessage) {
+                // JSON metadata keeps fileId/wrappedKey/fileIv intact for history.
+                try {
+                    Map<String, Object> meta = new LinkedHashMap<>();
+                    meta.put("fileId", payload.get("fileId"));
+                    meta.put("fileName", payload.get("fileName"));
+                    meta.put("fileSize", payload.get("fileSize"));
+                    meta.put("mimeType", payload.get("mimeType"));
+                    meta.put("wrappedKey", payload.get("wrappedKey"));
+                    meta.put("fileIv", payload.get("fileIv"));
+                    stored = mapper.writeValueAsBytes(meta);
+                } catch (Exception e) {
+                    stored = ("[file]" + payload.getOrDefault("fileId", "") + "/"
+                            + payload.getOrDefault("fileName", "file")).getBytes(StandardCharsets.UTF_8);
+                }
+                type = "file";
+            } else if (isEncrypted) {
+                // ciphertext:iv[:wrappedKeys][:messageNum][:ratchetKey][:usedOpkKeyId]
+                StringBuilder combined = new StringBuilder()
+                        .append(payload.get("ciphertext")).append(':').append(payload.get("iv"));
+                if (payload.get("wrappedKeys") != null) combined.append(':').append(payload.get("wrappedKeys"));
+                if (payload.get("messageNum") != null) combined.append(':').append(payload.get("messageNum"));
+                if (payload.get("ratchetKey") != null) combined.append(':').append(payload.get("ratchetKey"));
+                if (payload.get("usedOpkKeyId") != null) combined.append(':').append(payload.get("usedOpkKeyId"));
+                stored = combined.toString().getBytes(StandardCharsets.UTF_8);
+                type = "encrypted";
+            } else {
+                String content = (String) payload.get("content");
+                stored = content != null ? content.getBytes(StandardCharsets.UTF_8) : new byte[0];
+                type = "text";
+            }
+
+            msg.setEncryptedPayload(stored);
+            msg.setMessageType(type);
+
+            UUID replyToId = parseUUID(payload.get("replyToMessageId"));
+            if (replyToId != null) {
+                messageRepository.findById(replyToId).ifPresent(msg::setReplyToMessage);
+            }
+            UUID threadRootId = parseUUID(payload.get("threadRootId"));
+            if (threadRootId != null) {
+                messageRepository.findById(threadRootId).ifPresent(msg::setThreadRootMessage);
+            }
+
+            messageRepository.save(msg);
+        } catch (Exception e) {
+            log.warn("Failed to persist WS message for conversation {}: {}", conversationId, e.getMessage());
+        }
     }
 
     // ── Offline Messages ───────────────────────────────────────────────────
@@ -551,6 +657,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
 
     // ── Presence ───────────────────────────────────────────────────────────
 
+    @SuppressWarnings("null")
     private void broadcastPresence() {
         List<String> onlineIds = userSessions.keySet().stream()
                 .map(UUID::toString)

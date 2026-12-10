@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/api/push")
+@RequestMapping("/api/push/notification")
 public class PushNotificationController {
 
     private final PushNotificationService pushService;

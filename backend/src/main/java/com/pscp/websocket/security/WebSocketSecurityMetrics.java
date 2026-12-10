@@ -57,6 +57,7 @@ public class WebSocketSecurityMetrics {
     }
 
     @PostConstruct
+    @SuppressWarnings("null")
     public void init() {
         Gauge.builder("websocket.connections.active", activeConnections, AtomicInteger::get)
             .description("Current active WebSocket connections")

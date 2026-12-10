@@ -1,32 +1,102 @@
 package com.pscp.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pscp.dto.UserDto;
+import com.pscp.entity.Device;
+import com.pscp.entity.User;
+import com.pscp.entity.WebAuthnCredential;
+import com.pscp.repository.DeviceRepository;
+import com.pscp.repository.WebAuthnCredentialRepository;
+import com.pscp.service.SessionService;
 import com.pscp.service.UserSessionExtractor;
+import com.webauthn4j.WebAuthnManager;
+import com.webauthn4j.converter.util.ObjectConverter;
+import com.webauthn4j.credential.CredentialRecordImpl;
+import com.webauthn4j.data.AuthenticationData;
+import com.webauthn4j.data.AuthenticationParameters;
+import com.webauthn4j.data.AuthenticatorTransport;
+import com.webauthn4j.data.PublicKeyCredentialParameters;
+import com.webauthn4j.data.PublicKeyCredentialType;
+import com.webauthn4j.data.RegistrationData;
+import com.webauthn4j.data.RegistrationParameters;
+import com.webauthn4j.data.attestation.AttestationObject;
+import com.webauthn4j.data.attestation.authenticator.AAGUID;
+import com.webauthn4j.data.attestation.authenticator.AttestedCredentialData;
+import com.webauthn4j.data.attestation.authenticator.AuthenticatorData;
+import com.webauthn4j.data.attestation.authenticator.COSEKey;
+import com.webauthn4j.data.attestation.statement.COSEAlgorithmIdentifier;
+import com.webauthn4j.data.client.Origin;
+import com.webauthn4j.data.client.challenge.DefaultChallenge;
+import com.webauthn4j.server.ServerProperty;
 import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.nio.charset.StandardCharsets;
-import java.security.*;
-import java.security.spec.X509EncodedKeySpec;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/webauthn")
 public class WebAuthnController {
 
+    private static final Logger log = LoggerFactory.getLogger(WebAuthnController.class);
+
+    private static final String SESSION_COOKIE = "__Host-user_session";
+    private static final int COOKIE_MAX_AGE_DAYS = 30;
+    private static final long CHALLENGE_TTL_MS = Duration.ofMinutes(5).toMillis();
+    private static final int CHALLENGE_BYTES = 32;
+
+    private static final List<PublicKeyCredentialParameters> PUB_KEY_CRED_PARAMS = List.of(
+            new PublicKeyCredentialParameters(PublicKeyCredentialType.PUBLIC_KEY, COSEAlgorithmIdentifier.ES256),
+            new PublicKeyCredentialParameters(PublicKeyCredentialType.PUBLIC_KEY, COSEAlgorithmIdentifier.RS256)
+    );
+
     private final UserSessionExtractor sessionExtractor;
-    private final Map<String, ChallengeEntry> challenges = new ConcurrentHashMap<>();
-    private final Map<String, CredentialEntry> credentials = new ConcurrentHashMap<>();
+    private final WebAuthnCredentialRepository credentialRepository;
+    private final DeviceRepository deviceRepository;
+    private final SessionService sessionService;
+    private final WebAuthnManager webAuthnManager = WebAuthnManager.createNonStrictWebAuthnManager();
+    private final ObjectConverter objectConverter = new ObjectConverter();
     private final ObjectMapper objectMapper = new ObjectMapper();
+    private final Map<String, PendingChallenge> challenges = new ConcurrentHashMap<>();
+    private final SecureRandom secureRandom = new SecureRandom();
 
-    private static final String RP_ID = "localhost";
-    private static final String RP_NAME = "Vybe";
+    private final String rpId;
+    private final String rpName;
+    private final Set<Origin> allowedOrigins;
 
-    public WebAuthnController(UserSessionExtractor sessionExtractor) {
+    public WebAuthnController(UserSessionExtractor sessionExtractor,
+                              WebAuthnCredentialRepository credentialRepository,
+                              DeviceRepository deviceRepository,
+                              SessionService sessionService,
+                              @Value("${vybe.webauthn.rp-id:localhost}") String rpId,
+                              @Value("${vybe.webauthn.rp-name:Vybe}") String rpName,
+                              @Value("${vybe.webauthn.allowed-origins:}") String allowedOrigins) {
         this.sessionExtractor = sessionExtractor;
+        this.credentialRepository = credentialRepository;
+        this.deviceRepository = deviceRepository;
+        this.sessionService = sessionService;
+        this.rpId = rpId;
+        this.rpName = rpName;
+        this.allowedOrigins = Arrays.stream(allowedOrigins.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .map(Origin::new)
+                .collect(Collectors.toSet());
     }
+
+    // ── Registration (authenticated) ─────────────────────────────────────────
 
     @GetMapping("/register/begin")
     public ResponseEntity<?> beginRegistration(HttpServletRequest request) {
@@ -34,212 +104,341 @@ public class WebAuthnController {
         if (userOpt.isEmpty()) {
             return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
         }
+        User user = userOpt.get();
 
-        var user = userOpt.get();
         byte[] challenge = generateChallenge();
         String challengeId = UUID.randomUUID().toString();
+        challenges.put(challengeId, new PendingChallenge(challenge, user.getId(), Instant.now()));
 
-        challenges.put(challengeId, new ChallengeEntry(challenge, user.getId().toString(), System.currentTimeMillis()));
+        List<Map<String, Object>> excludeCredentials = credentialRepository
+                .findByUserIdOrderByCreatedAtDesc(user.getId()).stream()
+                .map(c -> Map.<String, Object>of(
+                        "type", "public-key",
+                        "id", b64url(c.getCredentialId())))
+                .collect(Collectors.toList());
 
         Map<String, Object> publicKey = new LinkedHashMap<>();
-        publicKey.put("challenge", Base64.getUrlEncoder().withoutPadding().encodeToString(challenge));
-        publicKey.put("rp", Map.of("id", RP_ID, "name", RP_NAME));
+        publicKey.put("challenge", b64url(challenge));
+        publicKey.put("rp", Map.of("id", rpId, "name", rpName));
         publicKey.put("user", Map.of(
-                "id", Base64.getUrlEncoder().withoutPadding().encodeToString(user.getId().toString().getBytes(StandardCharsets.UTF_8)),
+                "id", b64url(user.getId().toString().getBytes(StandardCharsets.UTF_8)),
                 "name", user.getUsername(),
-                "displayName", user.getDisplayName()
-        ));
+                "displayName", user.getDisplayName() != null ? user.getDisplayName() : user.getUsername()));
         publicKey.put("pubKeyCredParams", List.of(
                 Map.of("type", "public-key", "alg", -7),
-                Map.of("type", "public-key", "alg", -257)
-        ));
+                Map.of("type", "public-key", "alg", -257)));
         publicKey.put("authenticatorSelection", Map.of(
-                "residentKey", "preferred",
-                "userVerification", "preferred"
-        ));
+                "residentKey", "required",
+                "userVerification", "preferred"));
         publicKey.put("attestation", "none");
-        publicKey.put("challengeId", challengeId);
         publicKey.put("timeout", 60000);
+        if (!excludeCredentials.isEmpty()) {
+            publicKey.put("excludeCredentials", excludeCredentials);
+        }
 
-        return ResponseEntity.ok(Map.of("success", true, "data", publicKey));
+        return ResponseEntity.ok(Map.of("success", true,
+                "data", Map.of("publicKey", publicKey, "challengeId", challengeId)));
     }
 
     @PostMapping("/register/complete")
+    @Transactional
     public ResponseEntity<?> completeRegistration(@RequestBody Map<String, Object> body, HttpServletRequest request) {
         var userOpt = sessionExtractor.extractUser(request);
         if (userOpt.isEmpty()) {
             return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
         }
+        User user = userOpt.get();
 
-        String challengeId = (String) body.get("challengeId");
-        ChallengeEntry entry = challenges.remove(challengeId);
-        if (entry == null || !entry.userId.equals(userOpt.get().getId().toString())) {
-            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Invalid challenge."));
+        PendingChallenge pending = consumeChallenge((String) body.get("challengeId"));
+        if (pending == null || pending.userId() == null || !pending.userId().equals(user.getId())) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Invalid or expired challenge."));
         }
 
-        String credentialId = (String) body.get("id");
-        String clientDataJSON = (String) body.get("clientDataJSON");
-        @SuppressWarnings("unchecked")
-        Map<String, Object> response = (Map<String, Object>) body.get("response");
-
-        if (credentialId == null || clientDataJSON == null || response == null) {
-            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Missing required fields."));
+        String credentialJson = credentialJson(body);
+        if (credentialJson == null) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Missing credential data."));
         }
 
         try {
-            String decodedClientData = new String(Base64.getUrlDecoder().decode(clientDataJSON), StandardCharsets.UTF_8);
-            @SuppressWarnings("unchecked")
-            Map<String, Object> clientData = objectMapper.readValue(decodedClientData, Map.class);
-            String clientChallenge = (String) clientData.get("challenge");
-            String origin = (String) clientData.get("origin");
+            RegistrationData registrationData = webAuthnManager.parseRegistrationResponseJSON(credentialJson);
+            RegistrationParameters params = new RegistrationParameters(
+                    serverProperty(pending.challenge()), PUB_KEY_CRED_PARAMS, false, true);
+            webAuthnManager.verify(registrationData, params);
 
-            String expectedChallenge = Base64.getUrlEncoder().withoutPadding().encodeToString(entry.challenge);
-            if (!expectedChallenge.equals(clientChallenge)) {
-                return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Challenge mismatch."));
+            AttestationObject attestationObject = registrationData.getAttestationObject();
+            AuthenticatorData<?> authenticatorData = attestationObject.getAuthenticatorData();
+            AttestedCredentialData attested = authenticatorData.getAttestedCredentialData();
+            byte[] credentialId = attested.getCredentialId();
+
+            if (credentialRepository.existsByCredentialId(credentialId)) {
+                return ResponseEntity.status(409).body(Map.of("success", false, "message", "This passkey is already registered."));
             }
 
-            if (!"http://localhost".equals(origin) && !"http://localhost:8080".equals(origin)
-                    && !"https://localhost".equals(origin) && !"https://vybe.app".equals(origin)) {
-                return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Invalid origin: " + origin));
-            }
+            WebAuthnCredential credential = new WebAuthnCredential();
+            credential.setUser(user);
+            credential.setCredentialId(credentialId);
+            AAGUID aaguid = attested.getAaguid();
+            credential.setAaguid(aaguid != null ? aaguid.getBytes() : null);
+            COSEKey coseKey = attested.getCOSEKey();
+            credential.setPublicKeyCose(objectConverter.getCborConverter().writeValueAsBytes(coseKey));
+            credential.setSignCount(authenticatorData.getSignCount());
+            credential.setTransports(registrationData.getTransports() == null ? null
+                    : registrationData.getTransports().stream()
+                            .map(AuthenticatorTransport::getValue)
+                            .collect(Collectors.joining(",")));
+            credential.setUvInitialized(authenticatorData.isFlagUV());
+            credential.setBackupEligible(authenticatorData.isFlagBE());
+            credential.setBackedUp(authenticatorData.isFlagBS());
+            credentialRepository.save(credential);
 
-            String publicKeyB64 = (String) response.get("publicKey");
-            String publicKeyAlgorithm = (String) response.get("publicKeyAlgorithm");
-
-            if (publicKeyB64 == null || publicKeyAlgorithm == null) {
-                return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Missing public key data. Client must send decoded publicKey and publicKeyAlgorithm fields."));
-            }
-
-            credentials.put(credentialId, new CredentialEntry(
-                    userOpt.get().getId().toString(),
-                    credentialId,
-                    publicKeyB64,
-                    Integer.parseInt(publicKeyAlgorithm),
-                    System.currentTimeMillis()
-            ));
-
+            log.info("Passkey registered for user {}", user.getId());
             return ResponseEntity.ok(Map.of("success", true, "data", Map.of(
-                    "credentialId", credentialId,
-                    "message", "Passkey registered."
-            )));
+                    "id", credential.getId().toString(),
+                    "message", "Passkey registered.")));
         } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Registration failed: " + e.getMessage()));
+            log.warn("Passkey registration failed for user {}: {}", user.getId(), e.getMessage());
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Passkey registration failed: " + e.getMessage()));
         }
     }
 
-    @GetMapping("/login/begin")
-    public ResponseEntity<?> beginLogin(HttpServletRequest request) {
+    // ── Credential management (authenticated) ───────────────────────────────
+
+    @GetMapping("/credentials")
+    @Transactional(readOnly = true)
+    public ResponseEntity<?> listCredentials(HttpServletRequest request) {
         var userOpt = sessionExtractor.extractUser(request);
         if (userOpt.isEmpty()) {
             return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
         }
+        var list = credentialRepository.findByUserIdOrderByCreatedAtDesc(userOpt.get().getId()).stream()
+                .map(c -> {
+                    Map<String, Object> m = new LinkedHashMap<String, Object>();
+                    m.put("id", c.getId().toString());
+                    m.put("nickname", c.getNickname());
+                    m.put("transports", c.getTransports());
+                    m.put("backedUp", c.getBackedUp());
+                    m.put("createdAt", c.getCreatedAt());
+                    m.put("lastUsedAt", c.getLastUsedAt());
+                    return m;
+                })
+                .toList();
+        return ResponseEntity.ok(Map.of("success", true, "data", list));
+    }
 
+    @DeleteMapping("/credentials/{id}")
+    @Transactional
+    public ResponseEntity<?> deleteCredential(@PathVariable UUID id, HttpServletRequest request) {
+        var userOpt = sessionExtractor.extractUser(request);
+        if (userOpt.isEmpty()) {
+            return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
+        }
+        credentialRepository.deleteByIdAndUserId(id, userOpt.get().getId());
+        return ResponseEntity.ok(Map.of("success", true, "data", Map.of("message", "Passkey removed.")));
+    }
+
+    // ── Authentication (public, discoverable credential flow) ───────────────
+
+    @GetMapping("/login/begin")
+    public ResponseEntity<?> beginLogin() {
         byte[] challenge = generateChallenge();
         String challengeId = UUID.randomUUID().toString();
-
-        challenges.put(challengeId, new ChallengeEntry(challenge, userOpt.get().getId().toString(), System.currentTimeMillis()));
-
-        List<Map<String, Object>> allowCredentials = new ArrayList<>();
-        for (var entry : credentials.values()) {
-            if (entry.userId.equals(userOpt.get().getId().toString())) {
-                allowCredentials.add(Map.of(
-                        "type", "public-key",
-                        "id", entry.credentialId,
-                        "transports", List.of("internal")
-                ));
-            }
-        }
+        challenges.put(challengeId, new PendingChallenge(challenge, null, Instant.now()));
 
         Map<String, Object> publicKey = new LinkedHashMap<>();
-        publicKey.put("challenge", Base64.getUrlEncoder().withoutPadding().encodeToString(challenge));
-        publicKey.put("challengeId", challengeId);
-        publicKey.put("rpId", RP_ID);
+        publicKey.put("challenge", b64url(challenge));
+        publicKey.put("rpId", rpId);
         publicKey.put("timeout", 60000);
         publicKey.put("userVerification", "preferred");
-        if (!allowCredentials.isEmpty()) {
-            publicKey.put("allowCredentials", allowCredentials);
-        }
 
-        return ResponseEntity.ok(Map.of("success", true, "data", publicKey));
+        return ResponseEntity.ok(Map.of("success", true,
+                "data", Map.of("publicKey", publicKey, "challengeId", challengeId)));
     }
 
     @PostMapping("/login/complete")
-    public ResponseEntity<?> completeLogin(@RequestBody Map<String, Object> body, HttpServletRequest request) {
-        var userOpt = sessionExtractor.extractUser(request);
-        if (userOpt.isEmpty()) {
-            return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
+    @Transactional
+    public ResponseEntity<?> completeLogin(@RequestBody Map<String, Object> body, HttpServletRequest httpRequest) {
+        PendingChallenge pending = consumeChallenge((String) body.get("challengeId"));
+        if (pending == null) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Invalid or expired challenge."));
         }
 
-        String challengeId = (String) body.get("challengeId");
-        ChallengeEntry entry = challenges.remove(challengeId);
-        if (entry == null || !entry.userId.equals(userOpt.get().getId().toString())) {
-            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Invalid challenge."));
-        }
-
-        String credentialId = (String) body.get("id");
-        CredentialEntry credEntry = credentials.get(credentialId);
-        if (credEntry == null || !credEntry.userId.equals(userOpt.get().getId().toString())) {
-            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Credential not found."));
+        String assertionJson = credentialJson(body);
+        if (assertionJson == null) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Missing credential data."));
         }
 
         try {
-            String signature = (String) body.get("signature");
-            String authenticatorData = (String) body.get("authenticatorData");
-            String clientDataJSON = (String) body.get("clientDataJSON");
-
-            if (signature == null || authenticatorData == null || clientDataJSON == null) {
-                return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Missing assertion data."));
+            AuthenticationData authenticationData = webAuthnManager.parseAuthenticationResponseJSON(assertionJson);
+            byte[] credentialId = authenticationData.getCredentialId();
+            if (credentialId == null || credentialId.length == 0) {
+                credentialId = credentialIdFromJson(assertionJson);
+            }
+            if (credentialId == null) {
+                return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Credential ID missing."));
             }
 
-            String decodedClientData = new String(Base64.getUrlDecoder().decode(clientDataJSON), StandardCharsets.UTF_8);
-            @SuppressWarnings("unchecked")
-            Map<String, Object> clientData = objectMapper.readValue(decodedClientData, Map.class);
-            String clientChallenge = (String) clientData.get("challenge");
-
-            String expectedChallenge = Base64.getUrlEncoder().withoutPadding().encodeToString(entry.challenge);
-            if (!expectedChallenge.equals(clientChallenge)) {
-                return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Challenge mismatch."));
+            Optional<WebAuthnCredential> credOpt = credentialRepository.findByCredentialId(credentialId);
+            if (credOpt.isEmpty()) {
+                return ResponseEntity.status(401).body(Map.of("success", false, "message", "Unknown passkey."));
+            }
+            WebAuthnCredential credential = credOpt.get();
+            User user = credential.getUser();
+            if (user == null || !user.isActive()) {
+                return ResponseEntity.status(401).body(Map.of("success", false, "message", "Account is not active."));
             }
 
-            byte[] pubKeyBytes = Base64.getDecoder().decode(credEntry.publicKeyB64);
-            byte[] authDataBytes = Base64.getUrlDecoder().decode(authenticatorData);
-            byte[] clientDataBytes = Base64.getUrlDecoder().decode(clientDataJSON);
-            byte[] signatureBytes = Base64.getUrlDecoder().decode(signature);
+            CredentialRecordImpl credentialRecord = toCredentialRecord(credential);
+            AuthenticationParameters params = new AuthenticationParameters(
+                    serverProperty(pending.challenge()), credentialRecord, null, false, true);
+            AuthenticationData verified = webAuthnManager.verifyAuthenticationResponseJSON(assertionJson, params);
 
-            byte[] signedData = new byte[authDataBytes.length + 32 + clientDataBytes.length];
-            System.arraycopy(authDataBytes, 0, signedData, 0, authDataBytes.length);
-            byte[] clientDataHash = MessageDigest.getInstance("SHA-256").digest(clientDataBytes);
-            System.arraycopy(clientDataHash, 0, signedData, authDataBytes.length, 32);
+            long newSignCount = verified.getAuthenticatorData().getSignCount();
+            credential.setSignCount(newSignCount);
+            credential.setLastUsedAt(Instant.now());
+            credentialRepository.save(credential);
 
-            try {
-                Signature sig = Signature.getInstance("SHA256withECDSA");
-                KeyFactory kf = KeyFactory.getInstance("EC");
-                X509EncodedKeySpec keySpec = new X509EncodedKeySpec(pubKeyBytes);
-                PublicKey pubKey = kf.generatePublic(keySpec);
-                sig.initVerify(pubKey);
-                sig.update(signedData);
-                if (!sig.verify(signatureBytes)) {
-                    return ResponseEntity.status(401).body(Map.of("success", false, "message", "Signature verification failed."));
-                }
-            } catch (Exception e) {
-                return ResponseEntity.status(401).body(Map.of("success", false, "message", "Signature verification error: " + e.getMessage()));
-            }
+            Device device = resolveDevice(user, body, httpRequest);
+            String rawToken = sessionService.createSession(user, device,
+                    httpRequest.getRemoteAddr(), httpRequest.getHeader("User-Agent"));
 
-            return ResponseEntity.ok(Map.of("success", true, "data", Map.of(
-                    "credentialId", credentialId,
-                    "message", "Passkey authentication successful."
-            )));
+            ResponseCookie cookie = ResponseCookie.from(SESSION_COOKIE, rawToken)
+                    .httpOnly(true)
+                    .secure(true)
+                    .path("/")
+                    .maxAge(Duration.ofDays(COOKIE_MAX_AGE_DAYS))
+                    .sameSite("Strict")
+                    .build();
+
+            log.info("Passkey login for user {}", user.getId());
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.SET_COOKIE, cookie.toString())
+                    .body(Map.of("success", true, "data", Map.of(
+                            "user", UserDto.fromEntity(user),
+                            "deviceUuid", device.getDeviceUuid())));
         } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Authentication failed: " + e.getMessage()));
+            log.warn("Passkey authentication failed: {}", e.getMessage());
+            return ResponseEntity.status(401).body(Map.of("success", false, "message", "Passkey authentication failed: " + e.getMessage()));
         }
     }
 
+    // ── Internals ────────────────────────────────────────────────────────────
+
+    private ServerProperty serverProperty(byte[] challenge) {
+        ServerProperty.Builder builder = ServerProperty.builder()
+                .rpId(rpId)
+                .challenge(new DefaultChallenge(challenge));
+        if (allowedOrigins.isEmpty()) {
+            builder.originPredicate(origin -> true);
+        } else {
+            builder.originPredicate(allowedOrigins::contains);
+        }
+        return builder.build();
+    }
+
+    private CredentialRecordImpl toCredentialRecord(WebAuthnCredential credential) {
+        COSEKey coseKey = objectConverter.getCborConverter()
+                .readValue(credential.getPublicKeyCose(), COSEKey.class);
+        AttestedCredentialData attested = new AttestedCredentialData(
+                credential.getAaguid() != null ? new AAGUID(credential.getAaguid()) : AAGUID.NULL,
+                credential.getCredentialId(),
+                coseKey);
+        Set<AuthenticatorTransport> transports = credential.getTransports() == null ? null
+                : Arrays.stream(credential.getTransports().split(","))
+                        .map(String::trim)
+                        .filter(s -> !s.isEmpty())
+                        .map(AuthenticatorTransport::create)
+                        .collect(Collectors.toSet());
+        return new CredentialRecordImpl(
+                null,
+                credential.getUvInitialized(),
+                credential.getBackupEligible(),
+                credential.getBackedUp(),
+                credential.getSignCount(),
+                attested,
+                null,
+                null,
+                null,
+                transports);
+    }
+
+    private Device resolveDevice(User user, Map<String, Object> body, HttpServletRequest httpRequest) {
+        String deviceUuid = body.get("deviceUuid") instanceof String s && !s.isBlank() ? s : null;
+        if (deviceUuid != null) {
+            var existing = deviceRepository.findByDeviceUuid(deviceUuid);
+            if (existing.isPresent()) {
+                Device dev = existing.get();
+                dev.setUser(user);
+                dev.setLastSeen(Instant.now());
+                return deviceRepository.save(dev);
+            }
+        }
+        Device device = new Device();
+        device.setUser(user);
+        device.setDeviceUuid(deviceUuid != null ? deviceUuid : UUID.randomUUID().toString());
+        device.setDeviceName("Passkey Login");
+        if (body.get("browserInfo") instanceof Map<?, ?> bi) {
+            if (bi.get("browserName") instanceof String bn) device.setBrowserName(bn);
+            if (bi.get("browserVersion") instanceof String bv) device.setBrowserVersion(bv);
+            if (bi.get("os") instanceof String os) device.setOperatingSystem(os);
+        }
+        return deviceRepository.save(device);
+    }
+
+    private String credentialJson(Map<String, Object> body) {
+        Object credential = body.get("credential");
+        if (credential instanceof String s && !s.isBlank()) {
+            return s;
+        }
+        if (credential != null) {
+            try {
+                return objectMapper.writeValueAsString(credential);
+            } catch (Exception e) {
+                return null;
+            }
+        }
+        // Also accept the raw PublicKeyCredentialJSON fields at top level
+        if (body.get("rawId") != null || body.get("attestationObject") != null
+                || (body.get("response") instanceof Map<?, ?> r
+                    && (r.get("attestationObject") != null || r.get("authenticatorData") != null))) {
+            try {
+                return objectMapper.writeValueAsString(body);
+            } catch (Exception e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private byte[] credentialIdFromJson(String json) {
+        try {
+            Map<?, ?> root = objectMapper.readValue(json, Map.class);
+            Object id = root.get("id");
+            if (id instanceof String s) {
+                return Base64.getUrlDecoder().decode(s);
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    private PendingChallenge consumeChallenge(String challengeId) {
+        if (challengeId == null) return null;
+        PendingChallenge pending = challenges.remove(challengeId);
+        if (pending == null || pending.createdAt().plusMillis(CHALLENGE_TTL_MS).isBefore(Instant.now())) {
+            return null;
+        }
+        return pending;
+    }
+
     private byte[] generateChallenge() {
-        byte[] challenge = new byte[32];
-        new SecureRandom().nextBytes(challenge);
+        byte[] challenge = new byte[CHALLENGE_BYTES];
+        secureRandom.nextBytes(challenge);
         return challenge;
     }
 
-    private record ChallengeEntry(byte[] challenge, String userId, long createdAt) {}
-    private record CredentialEntry(String userId, String credentialId, String publicKeyB64, int algorithm, long createdAt) {}
+    private static String b64url(byte[] data) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(data);
+    }
+
+    private record PendingChallenge(byte[] challenge, UUID userId, Instant createdAt) {}
 }

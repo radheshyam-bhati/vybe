@@ -1,75 +1,61 @@
 package com.pscp.entity;
 
 import jakarta.persistence.*;
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UuidGenerator;
-
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "admin_sessions", indexes = {
-    @Index(name = "idx_admin_sess_admin", columnList = "admin_id"),
-    @Index(name = "idx_admin_sess_token", columnList = "session_token_hash", unique = true),
-    @Index(name = "idx_admin_sess_expires", columnList = "expires_at")
-})
+@Table(name = "admin_sessions")
 public class AdminSession {
 
     @Id
-    @UuidGenerator
-    @Column(name = "id", updatable = false, nullable = false)
+    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(name = "admin_id", nullable = false)
-    private UUID adminId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "admin_id", nullable = false)
+    private Admin admin;
 
-    @Column(name = "session_token_hash", nullable = false, unique = true)
+    @Column(nullable = false, length = 255)
     private String sessionTokenHash;
 
-    @Column(name = "ip_address")
     private String ipAddress;
 
-    @Column(name = "user_agent")
+    @Column(columnDefinition = "TEXT")
     private String userAgent;
 
-    @Column(name = "revoked", nullable = false)
-    private boolean revoked = false;
-
-    @Column(name = "expires_at", nullable = false)
-    private Instant expiresAt;
-
-    @CreationTimestamp
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
-    @Column(name = "last_activity")
+    @Column(nullable = false)
+    private Instant expiresAt;
+
     private Instant lastActivity;
 
-    // Getters and setters
+    @Column(nullable = false)
+    private boolean revoked = false;
+
+    @PrePersist
+    protected void onCreate() {
+        createdAt = Instant.now();
+        lastActivity = Instant.now();
+    }
+
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
-
-    public UUID getAdminId() { return adminId; }
-    public void setAdminId(UUID adminId) { this.adminId = adminId; }
-
+    public Admin getAdmin() { return admin; }
+    public void setAdmin(Admin admin) { this.admin = admin; }
     public String getSessionTokenHash() { return sessionTokenHash; }
     public void setSessionTokenHash(String sessionTokenHash) { this.sessionTokenHash = sessionTokenHash; }
-
     public String getIpAddress() { return ipAddress; }
     public void setIpAddress(String ipAddress) { this.ipAddress = ipAddress; }
-
     public String getUserAgent() { return userAgent; }
     public void setUserAgent(String userAgent) { this.userAgent = userAgent; }
-
-    public boolean isRevoked() { return revoked; }
-    public void setRevoked(boolean revoked) { this.revoked = revoked; }
-
+    public Instant getCreatedAt() { return createdAt; }
     public Instant getExpiresAt() { return expiresAt; }
     public void setExpiresAt(Instant expiresAt) { this.expiresAt = expiresAt; }
-
-    public Instant getCreatedAt() { return createdAt; }
-    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
-
     public Instant getLastActivity() { return lastActivity; }
     public void setLastActivity(Instant lastActivity) { this.lastActivity = lastActivity; }
+    public boolean isRevoked() { return revoked; }
+    public void setRevoked(boolean revoked) { this.revoked = revoked; }
 }

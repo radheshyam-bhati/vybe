@@ -34,11 +34,13 @@ import com.pscp.dto.PasswordChangeRequest;
 import com.pscp.dto.UpdateAdminRequest;
 import com.pscp.dto.UserDto;
 import com.pscp.entity.Admin;
+import com.pscp.entity.MessageReport;
 import com.pscp.entity.Report;
 import com.pscp.entity.User;
 import com.pscp.repository.AdminRepository;
 import com.pscp.repository.AuditLogRepository;
 import com.pscp.repository.DeviceRepository;
+import com.pscp.repository.MessageReportRepository;
 import com.pscp.repository.MessageRepository;
 import com.pscp.repository.ReportRepository;
 import com.pscp.repository.SessionRepository;
@@ -73,6 +75,7 @@ public class AdminController {
     private final AdminSessionService adminSessionService;
     private final SecurityLogger securityLogger;
     private final MessageRepository messageRepository;
+    private final MessageReportRepository messageReportRepository;
 
     public AdminController(AdminAuthService authService,
             AdminRepository adminRepository,
@@ -86,7 +89,8 @@ public class AdminController {
             PasswordEncoder passwordEncoder,
             AdminSessionService adminSessionService,
             SecurityLogger securityLogger,
-            MessageRepository messageRepository) {
+            MessageRepository messageRepository,
+            MessageReportRepository messageReportRepository) {
         this.authService = authService;
         this.adminRepository = adminRepository;
         this.userRepository = userRepository;
@@ -100,6 +104,7 @@ public class AdminController {
         this.adminSessionService = adminSessionService;
         this.securityLogger = securityLogger;
         this.messageRepository = messageRepository;
+        this.messageReportRepository = messageReportRepository;
     }
 
     @PostMapping("/login")
@@ -409,6 +414,64 @@ public class AdminController {
         auditService.log(admin, "REVIEW_REPORT", "Report", id, "", request.getRemoteAddr());
 
         return ResponseEntity.ok(Map.of("success", true, "data", reportToDto(report)));
+    }
+
+    @GetMapping("/message-reports")
+    public ResponseEntity<?> listMessageReports(@AuthenticationPrincipal Admin admin,
+            @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        int maxSize = Math.min(size, 100);
+        Pageable pageable = PageRequest.of(page, maxSize, Sort.by("createdAt").descending());
+
+        Page<MessageReport> reportPage = (status != null && !status.isBlank())
+                ? messageReportRepository.findByStatus(status.trim().toUpperCase(), pageable)
+                : messageReportRepository.findAll(pageable);
+
+        var list = reportPage.getContent().stream().map(this::messageReportToDto).toList();
+        PageDto<Map<String, Object>> pageResult = new PageDto<>(list, reportPage.getNumber(),
+                reportPage.getSize(), reportPage.getTotalElements(), reportPage.getTotalPages());
+
+        return ResponseEntity.ok(Map.of("success", true, "data", pageResult));
+    }
+
+    @PutMapping("/message-reports/{id}/resolve")
+    public ResponseEntity<?> resolveMessageReport(@AuthenticationPrincipal Admin admin,
+            @PathVariable UUID id,
+            @RequestBody Map<String, String> body,
+            HttpServletRequest request) {
+        var opt = messageReportRepository.findById(id);
+        if (opt.isEmpty()) {
+            return ResponseEntity.status(404).body(Map.of("success", false, "message", "Report not found."));
+        }
+
+        MessageReport report = opt.get();
+        report.setStatus(body.getOrDefault("status", "RESOLVED"));
+        report.setResolution(body.get("resolution"));
+        report.setResolvedBy(admin.getUser());
+        report.setResolvedAt(Instant.now());
+        messageReportRepository.save(report);
+
+        auditService.log(admin, "RESOLVE_MESSAGE_REPORT", "MessageReport", id,
+                body.getOrDefault("status", "RESOLVED"), request.getRemoteAddr());
+
+        return ResponseEntity.ok(Map.of("success", true, "data", messageReportToDto(report)));
+    }
+
+    private Map<String, Object> messageReportToDto(MessageReport report) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("id", report.getId().toString());
+        map.put("type", "MESSAGE");
+        map.put("messageId", report.getMessage() != null ? report.getMessage().getId().toString() : null);
+        map.put("conversationId", report.getMessage() != null ? report.getMessage().getConversationId().toString() : null);
+        map.put("reporter", report.getReporter() != null ? report.getReporter().getUsername() : "unknown");
+        map.put("reason", report.getReason());
+        map.put("description", report.getDescription());
+        map.put("status", report.getStatus());
+        map.put("resolution", report.getResolution());
+        map.put("createdAt", report.getCreatedAt() != null ? report.getCreatedAt().toString() : null);
+        map.put("resolvedAt", report.getResolvedAt() != null ? report.getResolvedAt().toString() : null);
+        return map;
     }
 
     @GetMapping("/logs")

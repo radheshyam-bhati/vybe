@@ -1,70 +1,73 @@
 package com.pscp.entity;
 
 import jakarta.persistence.*;
-import jakarta.validation.constraints.Size;
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UuidGenerator;
-
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "call_sessions", indexes = {
-    @Index(name = "idx_calls_conv", columnList = "conversation_id"),
-    @Index(name = "idx_calls_caller", columnList = "caller_id")
-})
+@Table(name = "call_sessions")
 public class CallSession {
 
     @Id
-    @UuidGenerator
-    @Column(name = "id", updatable = false, nullable = false)
+    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(name = "conversation_id", nullable = false)
-    private UUID conversationId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "conversation_id", nullable = false)
+    private Conversation conversation;
 
-    @Column(name = "caller_id", nullable = false)
-    private UUID callerId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "caller_id", nullable = false)
+    private User caller;
 
-    @Size(max = 20)
-    @Column(name = "call_type", nullable = false)
-    private String callType = "audio"; // audio, video, meeting
+    @Column(nullable = false, length = 20)
+    private String callType;
 
-    @Column(name = "status", nullable = false)
-    private String status = "INITIATED"; // INITIATED, RINGING, CONNECTED, ENDED, MISSED
+    @Column(length = 20)
+    private String status = "INITIATED";
 
-    @CreationTimestamp
-    @Column(name = "started_at", nullable = false, updatable = false)
+    @Column(nullable = false, updatable = false)
     private Instant startedAt;
 
-    @Column(name = "ended_at")
     private Instant endedAt;
 
-    @Column(name = "duration_seconds")
     private Integer durationSeconds;
 
-    // Getters and setters
+    @PrePersist
+    protected void onCreate() {
+        if (startedAt == null) startedAt = Instant.now();
+    }
+
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
-
-    public UUID getConversationId() { return conversationId; }
-    public void setConversationId(UUID conversationId) { this.conversationId = conversationId; }
-
-    public UUID getCallerId() { return callerId; }
-    public void setCallerId(UUID callerId) { this.callerId = callerId; }
-
+    public Conversation getConversation() { return conversation; }
+    public void setConversation(Conversation conversation) { this.conversation = conversation; }
+    public User getCaller() { return caller; }
+    public void setCaller(User caller) { this.caller = caller; }
     public String getCallType() { return callType; }
     public void setCallType(String callType) { this.callType = callType; }
-
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
-
     public Instant getStartedAt() { return startedAt; }
     public void setStartedAt(Instant startedAt) { this.startedAt = startedAt; }
-
     public Instant getEndedAt() { return endedAt; }
     public void setEndedAt(Instant endedAt) { this.endedAt = endedAt; }
-
     public Integer getDurationSeconds() { return durationSeconds; }
     public void setDurationSeconds(Integer durationSeconds) { this.durationSeconds = durationSeconds; }
+
+    // UUID convenience accessors used by the service layer.
+    public UUID getConversationId() { return conversation != null ? conversation.getId() : null; }
+    public void setConversationId(UUID conversationId) {
+        if (conversationId == null) { this.conversation = null; return; }
+        Conversation c = new Conversation();
+        c.setId(conversationId);
+        this.conversation = c;
+    }
+    public UUID getCallerId() { return caller != null ? caller.getId() : null; }
+    public void setCallerId(UUID callerId) {
+        if (callerId == null) { this.caller = null; return; }
+        User u = new User();
+        u.setId(callerId);
+        this.caller = u;
+    }
 }

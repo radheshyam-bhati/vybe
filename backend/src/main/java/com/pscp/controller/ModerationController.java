@@ -2,6 +2,7 @@ package com.pscp.controller;
 
 import com.pscp.entity.Mute;
 import com.pscp.entity.Warning;
+import com.pscp.repository.ConversationMemberRepository;
 import com.pscp.service.ModerationService;
 import com.pscp.service.UserAuditService;
 import com.pscp.service.UserSessionExtractor;
@@ -24,13 +25,29 @@ public class ModerationController {
     private final ModerationService moderationService;
     private final UserSessionExtractor sessionExtractor;
     private final UserAuditService auditService;
+    private final ConversationMemberRepository memberRepository;
 
     public ModerationController(ModerationService moderationService,
                                  UserSessionExtractor sessionExtractor,
-                                 UserAuditService auditService) {
+                                 UserAuditService auditService,
+                                 ConversationMemberRepository memberRepository) {
         this.moderationService = moderationService;
         this.sessionExtractor = sessionExtractor;
         this.auditService = auditService;
+        this.memberRepository = memberRepository;
+    }
+
+    private boolean isGroupModerator(UUID userId, UUID groupId) {
+        return memberRepository.findByConversationIdAndUserId(groupId, userId)
+                .map(m -> "ADMIN".equals(m.getRole()) || "MODERATOR".equals(m.getRole()))
+                .orElse(false);
+    }
+
+    private ResponseEntity<?> requireModerator(UUID userId, UUID groupId) {
+        if (!isGroupModerator(userId, groupId)) {
+            return ResponseEntity.status(403).body(Map.of("success", false, "message", "Only group moderators can perform this action."));
+        }
+        return null;
     }
 
     @PostMapping("/mute")
@@ -49,6 +66,9 @@ public class ModerationController {
         if (userId == null || groupId == null) {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", "userId and groupId are required."));
         }
+
+        var denied = requireModerator(userOpt.get().getId(), groupId);
+        if (denied != null) return denied;
 
         try {
             Mute mute = moderationService.muteUser(userOpt.get().getId(), userId, groupId, reason, Duration.ofMinutes(durationMinutes));
@@ -75,6 +95,9 @@ public class ModerationController {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", "userId and groupId are required."));
         }
 
+        var denied = requireModerator(userOpt.get().getId(), groupId);
+        if (denied != null) return denied;
+
         moderationService.unmuteUser(userOpt.get().getId(), userId, groupId);
         auditService.log(userOpt.get().getId(), "UNMUTE_USER", userId, "User",
                 "{\"groupId\":\"" + groupId + "\"}");
@@ -97,6 +120,11 @@ public class ModerationController {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", "userId is required."));
         }
 
+        if (groupId != null) {
+            var denied = requireModerator(userOpt.get().getId(), groupId);
+            if (denied != null) return denied;
+        }
+
         try {
             Warning warning = moderationService.warnUser(userOpt.get().getId(), userId, groupId, reason);
             auditService.log(userOpt.get().getId(), "WARN_USER", userId, "User",
@@ -115,6 +143,9 @@ public class ModerationController {
             return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
         }
 
+        var denied = requireModerator(userOpt.get().getId(), groupId);
+        if (denied != null) return denied;
+
         List<Mute> mutes = moderationService.getMutes(groupId);
         var list = mutes.stream().map(this::muteToMap).toList();
         return ResponseEntity.ok(Map.of("success", true, "data", list));
@@ -128,6 +159,9 @@ public class ModerationController {
         if (userOpt.isEmpty()) {
             return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
         }
+
+        var denied = requireModerator(userOpt.get().getId(), groupId);
+        if (denied != null) return denied;
 
         List<Warning> warnings = moderationService.getWarnings(userId, groupId);
         var list = warnings.stream().map(this::warningToMap).toList();

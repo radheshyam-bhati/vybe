@@ -1,71 +1,49 @@
 package com.pscp.entity;
 
 import jakarta.persistence.*;
-import jakarta.validation.constraints.Size;
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UuidGenerator
-
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "group_key_bundles", indexes = {
-    @Index(name = "idx_gkb_conv", columnList = "conversation_id"),
-    @Index(name = "idx_gkb_sender", columnList = "sender_device_id")
-})
+@Table(name = "group_key_bundles")
 public class GroupKeyBundle {
 
     @Id
-    @UuidGenerator
-    @Column(name = "id", updatable = false, nullable = false)
+    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(name = "conversation_id", nullable = false)
-    private UUID conversationId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "conversation_id", nullable = false)
+    private Conversation conversation;
 
-    @Column(name = "sender_device_id", nullable = false)
-    private UUID senderDeviceId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "sender_id", nullable = false)
+    private User sender;
 
-    @Column(name = "encrypted_session_key", nullable = false, columnDefinition = "BYTEA")
-    private byte[] encryptedSessionKey;
+    @Column(nullable = false, columnDefinition = "TEXT")
+    private String encryptedSessionKey;
 
-    @Size(max = 200)
-    @Column(name = "sender_identity_key", nullable = false)
-    private String senderIdentityKey;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "recipient_device_id", nullable = false)
+    private Device recipientDevice;
 
-    @Size(max = 200)
-    @Column(name = "recipient_identity_key", nullable = false)
-    private String recipientIdentityKey;
-
-    @Column(name = "recipient_device_id", nullable = false)
-    private UUID recipientDeviceId;
-
-    @CreationTimestamp
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
-    // Getters and setters
+    @PrePersist
+    protected void onCreate() {
+        createdAt = Instant.now();
+    }
+
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
-
-    public UUID getConversationId() { return conversationId; }
-    public void setConversationId(UUID conversationId) { this.conversationId = conversationId; }
-
-    public UUID getSenderDeviceId() { return senderDeviceId; }
-    public void setSenderDeviceId(UUID senderDeviceId) { this.senderDeviceId = senderDeviceId; }
-
-    public byte[] getEncryptedSessionKey() { return encryptedSessionKey; }
-    public void setEncryptedSessionKey(byte[] encryptedSessionKey) { this.encryptedSessionKey = encryptedSessionKey; }
-
-    public String getSenderIdentityKey() { return senderIdentityKey; }
-    public void setSenderIdentityKey(String senderIdentityKey) { this.senderIdentityKey = senderIdentityKey; }
-
-    public String getRecipientIdentityKey() { return recipientIdentityKey; }
-    public void setRecipientIdentityKey(String recipientIdentityKey) { this.recipientIdentityKey = recipientIdentityKey; }
-
-    public UUID getRecipientDeviceId() { return recipientDeviceId; }
-    public void setRecipientDeviceId(UUID recipientDeviceId) { this.recipientDeviceId = recipientDeviceId; }
-
+    public Conversation getConversation() { return conversation; }
+    public void setConversation(Conversation conversation) { this.conversation = conversation; }
+    public User getSender() { return sender; }
+    public void setSender(User sender) { this.sender = sender; }
+    public String getEncryptedSessionKey() { return encryptedSessionKey; }
+    public void setEncryptedSessionKey(String encryptedSessionKey) { this.encryptedSessionKey = encryptedSessionKey; }
+    public Device getRecipientDevice() { return recipientDevice; }
+    public void setRecipientDevice(Device recipientDevice) { this.recipientDevice = recipientDevice; }
     public Instant getCreatedAt() { return createdAt; }
-    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
 }

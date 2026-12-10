@@ -13,12 +13,14 @@ import java.util.UUID;
 @Repository
 public interface ConversationRepository extends JpaRepository<Conversation, UUID> {
 
-    @Query("SELECT c FROM Conversation c JOIN ConversationMember cm ON c.id = cm.conversationId WHERE cm.userId = :userId")
+    @Query("SELECT c FROM Conversation c JOIN ConversationMember cm ON cm.conversation = c WHERE cm.user.id = :userId")
     List<Conversation> findByUserId(@Param("userId") UUID userId);
 
-    @Query("SELECT c FROM Conversation c JOIN ConversationMember cm1 ON c.id = cm1.conversationId JOIN ConversationMember cm2 ON c.id = cm2.conversationId WHERE cm1.userId = :user1Id AND cm2.userId = :user2Id AND c.isDm = true")
+    @Query("SELECT c FROM Conversation c JOIN ConversationMember cm1 ON cm1.conversation = c JOIN ConversationMember cm2 ON cm2.conversation = c WHERE cm1.user.id = :user1Id AND cm2.user.id = :user2Id AND c.isDm = true")
     Optional<Conversation> findDmBetweenUsers(@Param("user1Id") UUID user1Id, @Param("user2Id") UUID user2Id);
 
-    @Query("SELECT c FROM Conversation c JOIN ConversationMember cm ON c.id = cm.conversationId WHERE cm.userId = :userId AND c.isGroup = true")
+    @Query("SELECT c FROM Conversation c JOIN ConversationMember cm ON cm.conversation = c WHERE cm.user.id = :userId AND c.isGroup = true")
     List<Conversation> findGroupsByUserId(@Param("userId") UUID userId);
+
+    long countByDisappearTimerGreaterThan(int timer);
 }

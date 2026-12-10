@@ -1,6 +1,5 @@
 package com.pscp.controller;
 
-import com.pscp.entity.User;
 import com.pscp.service.GeoRoutingService;
 import com.pscp.service.UserSessionExtractor;
 import jakarta.servlet.http.HttpServletRequest;

@@ -1,65 +1,69 @@
 package com.pscp.entity;
 
 import jakarta.persistence.*;
-import jakarta.validation.constraints.Size;
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
-import org.hibernate.annotations.UuidGenerator;
-
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "conversations", indexes = {
-    @Index(name = "idx_conversations_created_by", columnList = "created_by")
-})
+@Table(name = "conversations")
 public class Conversation {
 
     @Id
-    @UuidGenerator
-    @Column(name = "id", updatable = false, nullable = false)
+    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(name = "is_dm", nullable = false)
-    private boolean dm = true;
-
-    @Column(name = "is_group", nullable = false)
-    private boolean group = false;
-
-    @Size(max = 100)
-    @Column(name = "name")
+    @Column(length = 100)
     private String name;
 
-    @Column(name = "created_by", nullable = false)
-    private UUID createdBy;
+    @Column(nullable = false)
+    private boolean isGroup = false;
 
-    @CreationTimestamp
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Column(nullable = false)
+    private boolean isDm = false;
+
+    @Column(nullable = false)
+    private int disappearTimer = 0;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "created_by")
+    private User createdBy;
+
+    @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
-    @UpdateTimestamp
-    @Column(name = "updated_at", nullable = false)
+    @Column(nullable = false)
     private Instant updatedAt;
 
-    // Getters and setters
+    @PrePersist
+    protected void onCreate() {
+        createdAt = Instant.now();
+        updatedAt = Instant.now();
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = Instant.now();
+    }
+
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
-
-    public boolean isDm() { return dm; }
-    public void setDm(boolean dm) { this.dm = dm; }
-
-    public boolean isGroup() { return group; }
-    public void setGroup(boolean group) { this.group = group; }
-
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }
-
-    public UUID getCreatedBy() { return createdBy; }
-    public void setCreatedBy(UUID createdBy) { this.createdBy = createdBy; }
-
+    public boolean isGroup() { return isGroup; }
+    public void setGroup(boolean group) { isGroup = group; }
+    public boolean isDm() { return isDm; }
+    public void setDm(boolean dm) { isDm = dm; }
+    public int getDisappearTimer() { return disappearTimer; }
+    public void setDisappearTimer(int disappearTimer) { this.disappearTimer = disappearTimer; }
+    public User getCreatedBy() { return createdBy; }
+    public void setCreatedBy(User createdBy) { this.createdBy = createdBy; }
+    public void setCreatedBy(UUID createdById) {
+        if (createdById == null) { this.createdBy = null; return; }
+        User u = new User();
+        u.setId(createdById);
+        this.createdBy = u;
+    }
+    public UUID getCreatedById() { return createdBy != null ? createdBy.getId() : null; }
     public Instant getCreatedAt() { return createdAt; }
-    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
-
     public Instant getUpdatedAt() { return updatedAt; }
-    public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
 }

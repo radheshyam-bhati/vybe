@@ -9,6 +9,9 @@ public class MessageSendRequest {
     private String iv;
     private UUID replyToMessageId;
     private String messageType;
+    private Integer messageNum;
+    private String ratchetKey;
+    private Integer usedOpkKeyId;
 
     public MessageSendRequest() {}
 
@@ -22,4 +25,16 @@ public class MessageSendRequest {
     public void setReplyToMessageId(UUID replyToMessageId) { this.replyToMessageId = replyToMessageId; }
     public String getMessageType() { return messageType; }
     public void setMessageType(String messageType) { this.messageType = messageType; }
+    public Integer getMessageNum() { return messageNum; }
+    public void setMessageNum(Integer messageNum) { this.messageNum = messageNum; }
+    public String getRatchetKey() { return ratchetKey; }
+    public void setRatchetKey(String ratchetKey) { this.ratchetKey = ratchetKey; }
+    public Integer getUsedOpkKeyId() { return usedOpkKeyId; }
+    public void setUsedOpkKeyId(Integer usedOpkKeyId) { this.usedOpkKeyId = usedOpkKeyId; }
+
+    // Aliases used by the service layer.
+    public String getMsgType() { return messageType; }
+    public void setMsgType(String msgType) { this.messageType = msgType; }
+    public UUID getParentMessageId() { return replyToMessageId; }
+    public void setParentMessageId(UUID parentMessageId) { this.replyToMessageId = parentMessageId; }
 }

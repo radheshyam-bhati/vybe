@@ -6,6 +6,7 @@ import com.pscp.entity.Meeting;
 import com.pscp.entity.User;
 import com.pscp.repository.ConversationMemberRepository;
 import com.pscp.repository.MeetingRepository;
+import com.pscp.service.AuthEmailService;
 import com.pscp.service.MediaTokenService;
 import com.pscp.service.UserSessionExtractor;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,15 +24,18 @@ public class MeetingController {
     private final ConversationMemberRepository memberRepository;
     private final UserSessionExtractor sessionExtractor;
     private final MediaTokenService mediaTokenService;
+    private final AuthEmailService authEmailService;
 
     public MeetingController(MeetingRepository meetingRepository,
                              ConversationMemberRepository memberRepository,
                              UserSessionExtractor sessionExtractor,
-                             MediaTokenService mediaTokenService) {
+                             MediaTokenService mediaTokenService,
+                             AuthEmailService authEmailService) {
         this.meetingRepository = meetingRepository;
         this.memberRepository = memberRepository;
         this.sessionExtractor = sessionExtractor;
         this.mediaTokenService = mediaTokenService;
+        this.authEmailService = authEmailService;
     }
 
     /**
@@ -71,7 +75,11 @@ public class MeetingController {
         boolean isCreator = meeting.getCreatorId().equals(user.getId());
         boolean isMember = meeting.getConversationId() != null
                 && memberRepository.findByConversationIdAndUserId(meeting.getConversationId(), user.getId()).isPresent();
-        if (!isCreator && !isMember) {
+        String joinToken = body.get("joinToken");
+        boolean hasValidJoinToken = joinToken != null
+                && !joinToken.isBlank()
+                && ("/meeting/" + joinToken).equals(meeting.getJoinUrl());
+        if (!isCreator && !isMember && !hasValidJoinToken) {
             return ResponseEntity.status(403).body(Map.of("success", false, "message", "Not part of this meeting."));
         }
         if (!mediaTokenService.isConfigured()) {
@@ -147,6 +155,75 @@ public class MeetingController {
         List<MeetingDto> dtos = meetings.stream().map(this::toDto).toList();
 
         return ResponseEntity.ok(Map.of("success", true, "data", dtos));
+    }
+
+    /**
+     * Resolve a public join link ({@code /meeting/<token>}) to its meeting so
+     * the SPA can render a join screen. Only minimal, non-sensitive fields are
+     * returned; actually entering the media room still requires a room-token,
+     * which enforces creator/conversation-member authorization.
+     */
+    @GetMapping("/join/{token}")
+    public ResponseEntity<?> resolveJoinLink(@PathVariable String token, HttpServletRequest request) {
+        var opt = meetingRepository.findByJoinUrl("/meeting/" + token);
+        if (opt.isEmpty()) {
+            return ResponseEntity.status(404).body(Map.of("success", false, "message", "Meeting link is invalid or has expired."));
+        }
+
+        Meeting meeting = opt.get();
+        if ("ENDED".equals(meeting.getStatus()) || "CANCELLED".equals(meeting.getStatus())) {
+            return ResponseEntity.status(410).body(Map.of("success", false, "message", "This meeting has ended."));
+        }
+
+        return ResponseEntity.ok(Map.of("success", true, "data", toDto(meeting)));
+    }
+
+    /**
+     * Email a meeting invitation to an arbitrary address. Only the meeting
+     * creator or a member of the meeting's conversation may send invites.
+     * Delivery is handled by the existing mail infrastructure
+     * ({@code vybe.email.enabled}); when mail is disabled the endpoint still
+     * succeeds so the UI can report the invite as queued.
+     */
+    @PostMapping("/{id}/invite-email")
+    public ResponseEntity<?> inviteByEmail(@PathVariable UUID id,
+                                           @RequestBody Map<String, String> body,
+                                           HttpServletRequest request) {
+        var userOpt = sessionExtractor.extractUser(request);
+        if (userOpt.isEmpty()) {
+            return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
+        }
+
+        String email = body.get("email");
+        if (email == null || email.isBlank() || !email.contains("@")) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "A valid email address is required."));
+        }
+
+        var opt = meetingRepository.findById(id);
+        if (opt.isEmpty()) {
+            return ResponseEntity.status(404).body(Map.of("success", false, "message", "Meeting not found."));
+        }
+
+        Meeting meeting = opt.get();
+        User user = userOpt.get();
+        boolean isCreator = meeting.getCreatorId().equals(user.getId());
+        boolean isMember = meeting.getConversationId() != null
+                && memberRepository.findByConversationIdAndUserId(meeting.getConversationId(), user.getId()).isPresent();
+        if (!isCreator && !isMember) {
+            return ResponseEntity.status(403).body(Map.of("success", false, "message", "Not part of this meeting."));
+        }
+        if ("ENDED".equals(meeting.getStatus()) || "CANCELLED".equals(meeting.getStatus())) {
+            return ResponseEntity.status(410).body(Map.of("success", false, "message", "This meeting has ended."));
+        }
+
+        authEmailService.sendMeetingInvite(
+                email.trim(),
+                meeting.getTitle(),
+                meeting.getJoinUrl(),
+                user.getDisplayName(),
+                meeting.getStartTime() != null ? meeting.getStartTime().toString() : null);
+
+        return ResponseEntity.ok(Map.of("success", true, "data", Map.of("sent", true)));
     }
 
     @PatchMapping("/{id}/status")

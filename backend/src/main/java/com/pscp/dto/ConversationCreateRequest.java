@@ -24,4 +24,10 @@ public class ConversationCreateRequest {
     public void setName(String name) { this.name = name; }
     public boolean isGroup() { return isGroup; }
     public void setGroup(boolean group) { isGroup = group; }
+
+    // Aliases used by the service layer.
+    public UUID getCreatorId() { return userId; }
+    public void setCreatorId(UUID creatorId) { this.userId = creatorId; }
+    public List<UUID> getUserIds() { return memberIds; }
+    public void setUserIds(List<UUID> userIds) { this.memberIds = userIds; }
 }

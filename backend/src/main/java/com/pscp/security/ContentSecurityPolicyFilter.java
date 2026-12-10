@@ -51,6 +51,18 @@ public class ContentSecurityPolicyFilter implements Filter {
             "frame-src 'self' https://accounts.google.com;";
     }
 
+    private static boolean isHtmlPath(String path) {
+        int lastSlash = path.lastIndexOf('/');
+        String lastSegment = path.substring(lastSlash + 1);
+        // Only extension-less SPA routes ("/", "/login") and explicit .html documents
+        // are HTML. Anything else ("/assets/app.js", "/swagger-ui/app.css", images,
+        // fonts) must be streamed untouched: rewriting a JS bundle corrupts it.
+        if (lastSegment.isEmpty() || path.endsWith(".html")) {
+            return true;
+        }
+        return lastSegment.indexOf('.') < 0;
+    }
+
     private static String generateNonce() {
         byte[] b = new byte[32];
         RANDOM.nextBytes(b);
@@ -68,7 +80,10 @@ public class ContentSecurityPolicyFilter implements Filter {
 
         HttpServletRequest req = (HttpServletRequest) request;
         String path = req.getRequestURI();
-        boolean isHtmlPage = path != null && !path.startsWith("/api/") && !path.startsWith("/ws/");
+        boolean isHtmlPage = path != null
+                && !path.startsWith("/api/")
+                && !path.startsWith("/ws/")
+                && isHtmlPath(path);
 
         if (isHtmlPage) {
             CspResponseWrapper wrapped = new CspResponseWrapper(resp, nonce);
@@ -121,6 +136,18 @@ public class ContentSecurityPolicyFilter implements Filter {
             if (raw.length == 0) return;
 
             if (super.isCommitted()) {
+                return;
+            }
+
+            String contentType = super.getContentType();
+            if (contentType == null || !contentType.toLowerCase().contains("text/html")) {
+                // Not an HTML document (e.g. a mislabelled asset): pass bytes through
+                // unchanged instead of running the <script> rewrite over them.
+                super.setContentLength(raw.length);
+                try (ServletOutputStream os = super.getOutputStream()) {
+                    os.write(raw);
+                    os.flush();
+                }
                 return;
             }
 

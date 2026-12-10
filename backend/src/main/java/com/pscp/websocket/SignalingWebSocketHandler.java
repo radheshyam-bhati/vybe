@@ -188,6 +188,7 @@ public class SignalingWebSocketHandler extends TextWebSocketHandler {
     }
 
     @Override
+    @SuppressWarnings("null")
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
         UUID userId = sessionUsers.remove(session.getId());
         if (userId != null) {

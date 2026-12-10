@@ -2,7 +2,6 @@ package com.pscp.util;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
-import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
@@ -112,5 +111,22 @@ public final class MfaUtil {
                 "otpauth://totp/%s:%s?secret=%s&issuer=%s&algorithm=SHA1&digits=%d&period=%d",
                 issuer, account, base32Secret, issuer, TOTP_DIGITS, TIME_STEP_SECONDS
         );
+    }
+
+    /**
+     * Generates a fresh random Base32 secret suitable for TOTP.
+     */
+    public static String generateSecret() {
+        byte[] bytes = new byte[20];
+        new java.security.SecureRandom().nextBytes(bytes);
+        return encodeBase32(bytes);
+    }
+
+    /**
+     * Alias used by the MFA service: builds an otpauth URI from a secret,
+     * issuer and account name.
+     */
+    public static String buildOtpAuthUri(String base32Secret, String issuer, String account) {
+        return generateTOTPUri(issuer, account, base32Secret);
     }
 }

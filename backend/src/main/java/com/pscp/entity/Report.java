@@ -1,91 +1,88 @@
 package com.pscp.entity;
 
 import jakarta.persistence.*;
-import jakarta.validation.constraints.Size;
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
-import org.hibernate.annotations.UuidGenerator;
-
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "reports", indexes = {
-    @Index(name = "idx_report_reporter", columnList = "reporter_id"),
-    @Index(name = "idx_report_reported", columnList = "reported_id"),
-    @Index(name = "idx_report_status", columnList = "status")
-})
+@Table(name = "reports")
 public class Report {
 
     @Id
-    @UuidGenerator
-    @Column(name = "id", updatable = false, nullable = false)
+    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(name = "reporter_id", nullable = false)
-    private UUID reporterId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "reporter_id", nullable = false)
+    private User reporter;
 
-    @Column(name = "reported_id", nullable = false)
-    private UUID reportedId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "reported_user_id", nullable = false)
+    private User reportedUser;
 
-    @Size(max = 20)
-    @Column(name = "reason", nullable = false)
-    private String reason; // SPAM, HARASSMENT, ILLEGAL, VIOLENCE, etc.
+    @Column(nullable = false, length = 50)
+    private String reasonCategory;
 
-    @Size(max = 2000)
-    @Column(name = "description")
+    @Column(columnDefinition = "TEXT")
     private String description;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "status", nullable = false, length = 20)
-    private Status status = Status.PENDING;
+    @Column(nullable = false, length = 20)
+    private String status = "PENDING";
 
-    @Column(name = "reviewed_by")
-    private UUID reviewedBy;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "reviewed_by")
+    private Admin reviewedBy;
 
-    @Column(name = "reviewed_at")
     private Instant reviewedAt;
 
-    @CreationTimestamp
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
-    @UpdateTimestamp
-    @Column(name = "updated_at", nullable = false)
-    private Instant updatedAt;
-
-    public enum Status {
-        PENDING, REVIEWED, RESOLVED, DISMISSED
+    @PrePersist
+    protected void onCreate() {
+        createdAt = Instant.now();
     }
 
-    // Getters and setters
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
-
-    public UUID getReporterId() { return reporterId; }
-    public void setReporterId(UUID reporterId) { this.reporterId = reporterId; }
-
-    public UUID getReportedId() { return reportedId; }
-    public void setReportedId(UUID reportedId) { this.reportedId = reportedId; }
-
-    public String getReason() { return reason; }
-    public void setReason(String reason) { this.reason = reason; }
-
+    public User getReporter() { return reporter; }
+    public void setReporter(User reporter) { this.reporter = reporter; }
+    public User getReportedUser() { return reportedUser; }
+    public void setReportedUser(User reportedUser) { this.reportedUser = reportedUser; }
+    public String getReasonCategory() { return reasonCategory; }
+    public void setReasonCategory(String reasonCategory) { this.reasonCategory = reasonCategory; }
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }
-
-    public Status getStatus() { return status; }
-    public void setStatus(Status status) { this.status = status; }
-
-    public UUID getReviewedBy() { return reviewedBy; }
-    public void setReviewedBy(UUID reviewedBy) { this.reviewedBy = reviewedBy; }
-
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
+    public Admin getReviewedBy() { return reviewedBy; }
+    public void setReviewedBy(Admin reviewedBy) { this.reviewedBy = reviewedBy; }
     public Instant getReviewedAt() { return reviewedAt; }
     public void setReviewedAt(Instant reviewedAt) { this.reviewedAt = reviewedAt; }
-
     public Instant getCreatedAt() { return createdAt; }
-    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
 
-    public Instant getUpdatedAt() { return updatedAt; }
-    public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
+    // Aliases/UUID convenience accessors used by the service layer.
+    public String getReason() { return reasonCategory; }
+    public void setReason(String reason) { this.reasonCategory = reason; }
+    public UUID getReporterId() { return reporter != null ? reporter.getId() : null; }
+    public void setReporterId(UUID reporterId) {
+        if (reporterId == null) { this.reporter = null; return; }
+        User u = new User();
+        u.setId(reporterId);
+        this.reporter = u;
+    }
+    public UUID getReportedId() { return reportedUser != null ? reportedUser.getId() : null; }
+    public void setReportedId(UUID reportedId) {
+        if (reportedId == null) { this.reportedUser = null; return; }
+        User u = new User();
+        u.setId(reportedId);
+        this.reportedUser = u;
+    }
+    public UUID getReviewedById() { return reviewedBy != null ? reviewedBy.getId() : null; }
+    public void setReviewedBy(UUID reviewedById) {
+        if (reviewedById == null) { this.reviewedBy = null; return; }
+        Admin a = new Admin();
+        a.setId(reviewedById);
+        this.reviewedBy = a;
+    }
 }

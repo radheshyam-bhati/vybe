@@ -1,45 +1,55 @@
 package com.pscp.entity;
 
 import jakarta.persistence.*;
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UuidGenerator;
-
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "message_reads", indexes = {
-    @Index(name = "idx_msg_reads_msg", columnList = "message_id"),
-    @Index(name = "idx_msg_reads_user", columnList = "user_id"),
-    @Index(name = "idx_msg_reads_unique", columnList = "message_id,user_id", unique = true)
-})
+@Table(name = "message_reads")
 public class MessageRead {
 
     @Id
-    @UuidGenerator
-    @Column(name = "id", updatable = false, nullable = false)
+    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(name = "message_id", nullable = false)
-    private UUID messageId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "message_id", nullable = false)
+    private Message message;
 
-    @Column(name = "user_id", nullable = false)
-    private UUID userId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id", nullable = false)
+    private User user;
 
-    @CreationTimestamp
-    @Column(name = "read_at", nullable = false, updatable = false)
+    @Column(nullable = false, updatable = false)
     private Instant readAt;
 
-    // Getters and setters
+    @PrePersist
+    protected void onCreate() {
+        readAt = Instant.now();
+    }
+
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
-
-    public UUID getMessageId() { return messageId; }
-    public void setMessageId(UUID messageId) { this.messageId = messageId; }
-
-    public UUID getUserId() { return userId; }
-    public void setUserId(UUID userId) { this.userId = userId; }
-
+    public Message getMessage() { return message; }
+    public void setMessage(Message message) { this.message = message; }
+    public User getUser() { return user; }
+    public void setUser(User user) { this.user = user; }
     public Instant getReadAt() { return readAt; }
     public void setReadAt(Instant readAt) { this.readAt = readAt; }
+
+    // UUID convenience accessors used by the service layer.
+    public UUID getMessageId() { return message != null ? message.getId() : null; }
+    public void setMessageId(UUID messageId) {
+        if (messageId == null) { this.message = null; return; }
+        Message m = new Message();
+        m.setId(messageId);
+        this.message = m;
+    }
+    public UUID getUserId() { return user != null ? user.getId() : null; }
+    public void setUserId(UUID userId) {
+        if (userId == null) { this.user = null; return; }
+        User u = new User();
+        u.setId(userId);
+        this.user = u;
+    }
 }
