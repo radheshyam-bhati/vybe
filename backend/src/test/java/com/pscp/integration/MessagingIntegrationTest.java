@@ -67,6 +67,8 @@ class MessagingIntegrationTest {
     private UserSessionExtractor sessionExtractor;
     @MockBean
     private AdminSessionService adminSessionService;
+    @MockBean
+    private com.pscp.websocket.ChatWebSocketHandler chatWebSocketHandler;
 
     private static final UUID CURRENT_USER_ID = UUID.randomUUID();
     private static final UUID TARGET_USER_ID = UUID.randomUUID();
@@ -379,7 +381,10 @@ class MessagingIntegrationTest {
         @DisplayName("Should add a reaction to a message")
         void addReaction_success() throws Exception {
             Message msg = createMockMessage(1);
+            ConversationMember membership = createMembership(DM_CONV_ID, currentUser, "member");
             given(messageRepository.findById(MESSAGE_ID)).willReturn(Optional.of(msg));
+            given(memberRepository.findByConversationIdAndUserId(DM_CONV_ID, CURRENT_USER_ID))
+                    .willReturn(Optional.of(membership));
             given(reactionRepository.findByMessageIdAndUserId(MESSAGE_ID, CURRENT_USER_ID))
                     .willReturn(List.of());
 
@@ -396,10 +401,13 @@ class MessagingIntegrationTest {
         @DisplayName("Should update existing reaction instead of creating duplicate")
         void addReaction_updatesExisting() throws Exception {
             Message msg = createMockMessage(1);
+            ConversationMember membership = createMembership(DM_CONV_ID, currentUser, "member");
             MessageReaction existingReaction = new MessageReaction();
             existingReaction.setReaction("👍");
 
             given(messageRepository.findById(MESSAGE_ID)).willReturn(Optional.of(msg));
+            given(memberRepository.findByConversationIdAndUserId(DM_CONV_ID, CURRENT_USER_ID))
+                    .willReturn(Optional.of(membership));
             given(reactionRepository.findByMessageIdAndUserId(MESSAGE_ID, CURRENT_USER_ID))
                     .willReturn(List.of(existingReaction));
 
@@ -414,9 +422,14 @@ class MessagingIntegrationTest {
         @Test
         @DisplayName("Should remove a reaction from a message")
         void removeReaction_success() throws Exception {
+            Message msg = createMockMessage(1);
+            ConversationMember membership = createMembership(DM_CONV_ID, currentUser, "member");
             MessageReaction mr = new MessageReaction();
             mr.setReaction("❤️");
 
+            given(messageRepository.findById(MESSAGE_ID)).willReturn(Optional.of(msg));
+            given(memberRepository.findByConversationIdAndUserId(DM_CONV_ID, CURRENT_USER_ID))
+                    .willReturn(Optional.of(membership));
             given(reactionRepository.findByMessageIdAndUserId(MESSAGE_ID, CURRENT_USER_ID))
                     .willReturn(List.of(mr));
 
@@ -444,7 +457,10 @@ class MessagingIntegrationTest {
         @DisplayName("Should reject reaction with empty emoji")
         void addReaction_emptyEmoji() throws Exception {
             Message msg = createMockMessage(1);
+            ConversationMember membership = createMembership(DM_CONV_ID, currentUser, "member");
             given(messageRepository.findById(MESSAGE_ID)).willReturn(Optional.of(msg));
+            given(memberRepository.findByConversationIdAndUserId(DM_CONV_ID, CURRENT_USER_ID))
+                    .willReturn(Optional.of(membership));
 
             mockMvc.perform(post("/api/messages/{id}/reactions", MESSAGE_ID)
                             .with(csrf())

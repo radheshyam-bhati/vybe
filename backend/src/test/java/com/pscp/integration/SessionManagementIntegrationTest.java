@@ -422,6 +422,7 @@ class SessionManagementIntegrationTest {
 
         @Test
         @DisplayName("Login response sets all required cookie security attributes")
+        @SuppressWarnings("null")
         void login_cookieSecurityAttributes() throws Exception {
             User user = createUser();
             Device device = createDevice();

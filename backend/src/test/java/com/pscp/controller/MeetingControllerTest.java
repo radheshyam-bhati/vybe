@@ -8,6 +8,7 @@ import com.pscp.entity.User;
 import com.pscp.repository.ConversationMemberRepository;
 import com.pscp.repository.MeetingRepository;
 import com.pscp.service.AdminSessionService;
+import com.pscp.service.AuthEmailService;
 import com.pscp.service.MediaTokenService;
 import com.pscp.service.UserSessionExtractor;
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -50,6 +52,8 @@ class MeetingControllerTest {
     private AdminSessionService adminSessionService;
     @MockBean
     private MediaTokenService mediaTokenService;
+    @MockBean
+    private AuthEmailService authEmailService;
 
     private final UUID creatorId = UUID.randomUUID();
     private final UUID intruderId = UUID.randomUUID();
@@ -172,5 +176,17 @@ class MeetingControllerTest {
                         .content("{\"room\": \"%s\"}".formatted(room())))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.success").value(false));
+    }
+
+    @Test
+    void resolveJoinLink_anonymous_returnsMeetingPreview() throws Exception {
+        Meeting meeting = meeting();
+        meeting.setJoinUrl("/meeting/public-token");
+        given(meetingRepository.findByJoinUrl("/meeting/public-token")).willReturn(Optional.of(meeting));
+
+        mockMvc.perform(get("/api/meetings/join/public-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.title").value("Test meeting"));
     }
 }

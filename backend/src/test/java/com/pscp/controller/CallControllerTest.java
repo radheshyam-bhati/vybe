@@ -4,6 +4,7 @@ import com.pscp.config.SecurityConfig;
 import com.pscp.entity.*;
 import com.pscp.repository.*;
 import com.pscp.service.AdminSessionService;
+import com.pscp.service.GeoRoutingService;
 import com.pscp.service.MediaTokenService;
 import com.pscp.service.UserSessionExtractor;
 import com.pscp.websocket.ChatWebSocketHandler;
@@ -51,6 +52,8 @@ class CallControllerTest {
     private AdminSessionService adminSessionService;
     @MockBean
     private MediaTokenService mediaTokenService;
+    @MockBean
+    private GeoRoutingService geoRoutingService;
     @MockBean
     private ChatWebSocketHandler chatWebSocketHandler;
 

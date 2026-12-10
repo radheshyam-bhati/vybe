@@ -53,6 +53,8 @@ class MessageControllerTest {
     private UserSessionExtractor sessionExtractor;
     @MockBean
     private AdminSessionService adminSessionService;
+    @MockBean
+    private com.pscp.websocket.ChatWebSocketHandler chatWebSocketHandler;
 
     private final UUID userId = UUID.randomUUID();
     private final UUID convId = UUID.randomUUID();
@@ -216,9 +218,11 @@ class MessageControllerTest {
         User user = createMockUser();
         Message msg = new Message();
         msg.setId(msgId);
+        msg.setConversation(createMockConversation());
 
         given(sessionExtractor.extractUser(any())).willReturn(Optional.of(user));
         given(messageRepository.findById(any())).willReturn(Optional.of(msg));
+        given(memberRepository.findByConversationIdAndUserId(any(), any())).willReturn(Optional.of(createMockMember()));
         given(reactionRepository.findByMessageIdAndUserId(any(), any())).willReturn(List.of());
 
         mockMvc.perform(post("/api/messages/{id}/reactions", msgId)
@@ -247,10 +251,15 @@ class MessageControllerTest {
     @Test
     void removeReaction_success_returns200() throws Exception {
         User user = createMockUser();
+        Message msg = new Message();
+        msg.setId(msgId);
+        msg.setConversation(createMockConversation());
         MessageReaction mr = new MessageReaction();
         mr.setReaction("like");
 
         given(sessionExtractor.extractUser(any())).willReturn(Optional.of(user));
+        given(messageRepository.findById(any())).willReturn(Optional.of(msg));
+        given(memberRepository.findByConversationIdAndUserId(any(), any())).willReturn(Optional.of(createMockMember()));
         given(reactionRepository.findByMessageIdAndUserId(any(), any())).willReturn(List.of(mr));
 
         mockMvc.perform(delete("/api/messages/{id}/reactions", msgId)

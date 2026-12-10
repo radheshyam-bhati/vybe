@@ -85,6 +85,8 @@ class AdminControllerTest {
     private SecurityLogger securityLogger;
     @MockBean
     private MessageRepository messageRepository;
+    @MockBean
+    private com.pscp.repository.MessageReportRepository messageReportRepository;
 
     private final UUID userId = UUID.randomUUID();
     private final UUID adminId = UUID.randomUUID();
