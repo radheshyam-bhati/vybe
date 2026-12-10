@@ -1,25 +1,38 @@
 # Vybe — Private Secure Communication Platform
 
-A secure communication platform with email/password authentication, friend-request-based contacts, end-to-end encrypted messaging (prekey-based Double Ratchet), group chat, voice/video calls, file sharing, screen sharing, moderation system, and call logging.
+A full-stack secure communication platform featuring **email/password, Google OAuth, Passkeys (WebAuthn), and MFA authentication**, **Find & Invite People by email**, **end-to-end encrypted messaging (X3DH + Double Ratchet)**, **group chat**, **LiveKit Cloud 4K adaptive voice/video calls**, **scheduled meetings with shareable links**, **screen sharing**, **remote control**, and **moderation**.
 
 ## Quick Start
 
 ```bash
 # Prerequisites: Java 21+, Maven 3.9+, Node 20+
 
-# Backend quick start with H2 in-memory database (no PostgreSQL needed):
+# 1. Local dev (H2 file-based database in backend/data/):
 cd backend
 mvn spring-boot:run -Dspring-boot.run.profiles=test
-# Backend starts on http://localhost:8080 with H2 in PostgreSQL-compat mode
+# Backend starts on http://localhost:8080
 
-# Frontend (React + Vite):
+# 2. Frontend (React + Vite):
 cd frontend
 npm install
 npm run dev
-# Opens on http://localhost:3000 (talks to the backend on :8080 cross-origin)
+# Opens on http://localhost:3000 (proxies /api and /ws to :8080)
 ```
 
-Environment variables can be set via `.env` file (copy from `.env.example`) or exported in your shell. See `.env.example` for all options.
+### Local Wi-Fi HTTPS Testing (Phone / Multi-Device Camera & Mic)
+
+Browsers require HTTPS for camera/microphone access on LAN IP addresses:
+
+```bash
+# Load LiveKit Cloud credentials from .env.local and run on 0.0.0.0:8443
+set -a && source .env.local && set +a
+export SPRING_PROFILES_ACTIVE=test,devhttps
+export CORS_ORIGINS="https://localhost:8443,https://<YOUR_LAN_IP>:8443"
+export APP_BASE_URL="https://<YOUR_LAN_IP>:8443"
+cd backend && mvn spring-boot:run -Dspring-boot.run.arguments="--server.address=0.0.0.0" -P '!frontend-build'
+```
+
+Environment variables can be set via `.env.local` / `.env.production` or exported in your shell. See `.env.example` for all options.
 
 ---
 
@@ -69,10 +82,10 @@ Environment variables can be set via `.env` file (copy from `.env.example`) or e
 | Layer | Technology | Purpose |
 |-------|-----------|---------|
 | **Frontend** | React 19 + Vite 6 | Single-page app (SPA) with client-side routing |
-| **Styling** | Tailwind CSS 4 (Vite plugin) | Responsive dark-themed UI |
-| **State** | Zustand | Global stores (auth, conversations, calls, notifications) |
-| **Real-time** | WebSocket API | Messaging, typing, presence |
-| **Media** | WebRTC (internal media engine) | P2P voice, video, screen share via backend-minted access tokens |
+| **Styling** | Tailwind CSS 4 (Vite plugin) | Responsive Dark, Light, and System themes with CSS design tokens |
+| **State** | Zustand | Global stores (auth, conversations, calls, notifications, theme) |
+| **Real-time** | WebSocket API | Messaging, typing, presence, signaling |
+| **Media** | LiveKit Cloud + WebRTC | Adaptive voice, up-to-4K video, screen share via backend-minted tokens |
 | **Crypto** | Web Crypto API | E2EE (ECDH P-256 + AES-256-GCM, prekey bundle, Double Ratchet) |
 | **Backend** | Java 21 + Spring Boot 3.2 | REST API + WebSocket server |
 | **Auth** | Spring Security + BCrypt | Email/password auth, email verification, session cookies |
@@ -92,8 +105,9 @@ Environment variables can be set via `.env` file (copy from `.env.example`) or e
 | **Email/Password Signup** | Register with email + username + password, email verification via token, BCrypt password hashing |
 | **Email Verification** | Token-based verification with expiry, resend capability |
 | **Password Reset** | Token-based forgot/reset password flow |
-| **Login** | Email or username login with session cookie, device tracking |
-| **Friend Requests** | Send, accept, decline, cancel friend requests with notifications |
+| **Login & Identity** | Email/username login, Google OAuth, WebAuthn Passkeys, TOTP MFA & backup codes, animated VYBE workflow login showcase |
+| **Email Invitations** | Invite unregistered users via email (`/api/invitations`), single-use 7-day tokens, auto-connect & notifications on signup |
+| **Friend Requests** | Send, accept, decline, cancel friend requests with persistent in-app notifications |
 | **Friendships** | List friends, unfriend, block/unblock users |
 | **Blocking** | Block/unblock users, block lists, blocked users cannot send requests or messages |
 | **Real-time Chat** | WebSocket messaging, conversation management, typing indicators, read receipts, message reactions |
@@ -103,10 +117,10 @@ Environment variables can be set via `.env` file (copy from `.env.example`) or e
 | **Group Conversations** | Create groups (name + initial members), add/remove members, leave group |
 | **Group Key Management** | Sender wraps message key for each group member using their identity key |
 | **Browser Notifications** | Toast notifications, native Notification API, notification center with bell badge, sound alerts, background tab detection |
-| **Voice Calls** | WebRTC P2P voice, STUN, mute/unmute, call timer, connection quality indicator, speaker selection, echo cancellation/noise suppression toggles, adaptive bitrate |
-| **Video Calls** | WebRTC P2P video, camera toggle, adaptive quality, local preview overlay, fullscreen |
-| **Screen Sharing** | Share entire screen, window, or browser tab; pause/resume, zoom controls, screen share change notification to peers |
-| **Remote Control** | 1:1 remote screen control with WebRTC data channel; permission-based (request/accept/deny), mouse movement/click/scroll and keyboard event relay, visual control indicators with Stop button |
+| **Voice & Video Calls** | LiveKit Cloud adaptive audio/video up to 4K, call history (incoming/outgoing/missed), 1-click callback, network quality MOS indicator |
+| **Meetings & Invite Links** | Schedule/edit/cancel meetings, instant call links, manual Join via Invite Link/Code, email invitations, clickable meeting cards in chat |
+| **Screen Sharing** | Share screen, window, browser tab, or custom region (desktop HTTPS browsers); clear capability guard on unsupported devices |
+| **Remote Control** | Permission-based remote desk control request/accept/deny modal with mode selection and active session banner |
 | **File Sharing** | Upload (multipart), download, image thumbnails, file type icons, lightbox preview, progress bars, conversation files panel, pre-upload preview dialog |
 | **End-to-End Encryption** | ECDH P-256 key exchange, prekey bundles (identity key + signed prekey + one-time prekeys), Double Ratchet per-conversation, AES-256-GCM message encryption, per-file wrapped key encryption |
 | **Key Management** | Upload identity key, signed prekey, one-time prekeys; fetch user's prekey bundle; replenish one-time prekeys |
@@ -126,9 +140,10 @@ Environment variables can be set via `.env` file (copy from `.env.example`) or e
 | **Admin Dashboard** | User list, friend request moderation, report queue, device management, audit log viewer, platform statistics |
 | **Audit Log Search** | Client-side filtering of admin activity logs |
 
-### Backend Tests
+### Automated Tests
 
-344 tests across integration, service, and validation layers — run via `mvn -B verify` (see `.github/workflows/ci.yml`).
+- **Backend**: 368 tests across integration, service, security, and validation layers — run via `cd backend && mvn test` (or `mvn -B verify`).
+- **Frontend**: 3 E2EE Double Ratchet roundtrip tests — run via `cd frontend && npm test`.
 
 ### 🔜 Future
 
@@ -150,8 +165,11 @@ All routes are defined in `frontend/src/routes/index.jsx` (react-router 7).
 |-------|-----------|---------|
 | `/login`, `/signup`, `/forgot-password`, `/reset-password`, `/verify-email` | `pages/auth/*` | Authentication flow (guest-only layout) |
 | `/` | `pages/home/HomePage.jsx` | Main workspace: friends, conversations, messaging, calls |
-| `/calls` | `pages/CallsPage.jsx` | Call history and call management |
-| `/settings` | `pages/SettingsPage.jsx` | Profile, theme, notifications, devices, E2EE status |
+| `/calls` | `pages/CallsPage.jsx` | Voice/video calls, manual invite link join, call history, and meetings dashboard |
+| `/meeting/:token` | `pages/MeetingJoinPage.jsx` | Resolve and join a meeting via invite link |
+| `/join/:code` | `pages/JoinPage.jsx` | Join invite flow |
+| `/u/:username` | `pages/PublicProfilePage.jsx` | Public user profile |
+| `/settings` | `pages/SettingsPage.jsx` | Redesigned 2-column profile, Dark/Light/System theme, privacy, notifications, security & sessions |
 | `/admin` | `pages/AdminPage.jsx` | Admin dashboard (user/report/device management, audit logs) |
 | `/profile` | `pages/ProfilePage.jsx` | User profile |
 | `/onboarding` | `pages/onboarding/OnboardingPage.jsx` | First-run onboarding |
@@ -268,13 +286,27 @@ Response: { "status": "UP", "version": "1.0.0" }
 | `GET` | `/api/attachments/conversation/{convId}` | List conversation files |
 | `DELETE` | `/api/attachments/{id}` | Delete a file |
 
-### Calls
+### Calls, Meetings & Invitations
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `POST` | `/api/calls` | Log a call session |
-| `PUT` | `/api/calls/{id}` | Update call session (end time, status) |
-| `GET` | `/api/calls` | Get call history |
+| `POST` | `/api/calls/invite` | Start/invite a voice or video call |
+| `POST` | `/api/calls/{id}/end` | End an active call session |
+| `POST` | `/api/calls/{id}/token` | Mint LiveKit call media token |
+| `GET` | `/api/calls/history` | Get outgoing, incoming, and missed call history |
+| `POST` | `/api/meetings` | Create/schedule a meeting |
+| `GET` | `/api/meetings` | List user's hosted and invited meetings |
+| `PATCH` | `/api/meetings/{id}` | Edit meeting title or start time (creator only) |
+| `PATCH` | `/api/meetings/{id}/status` | Update status (`ACTIVE`, `ENDED`, `CANCELLED`) |
+| `POST` | `/api/meetings/{id}/invite-email` | Send meeting invite email & in-app notification |
+| `GET` | `/api/meetings/join/{token}` | Validate and resolve a meeting invite link |
+| `POST` | `/api/meetings/room-token` | Mint LiveKit meeting room token |
+| `POST` | `/api/invitations` | Check if email is on Vybe or send a Vybe registration invite |
+| `GET` | `/api/invitations` | List sent invitations (`PENDING`, `ACCEPTED`, `EXPIRED`, `CANCELLED`) |
+| `POST` | `/api/invitations/{id}/resend` | Resend and extend an invitation |
+| `POST` | `/api/invitations/{id}/cancel` | Cancel a pending invitation |
+| `GET` | `/api/invitations/validate` | Publicly validate an invitation token for `/signup` |
+| `GET` | `/api/health/ready` | Readiness check (Database, Redis, Media status) |
 
 ### Notifications
 
@@ -506,9 +538,12 @@ ID token and exchanges it via `POST /api/auth/google`.
 | `DATABASE_URL` | `jdbc:postgresql://...` (from Render DB) |
 | `DATABASE_USERNAME` | (from Render DB) |
 | `DATABASE_PASSWORD` | (from Render DB) |
-| `CORS_ORIGINS` | `https://your-username.github.io` |
+| `CORS_ORIGINS` | `https://calling-system.cv` |
 | `RATE_LIMIT_MAX` | `200` |
-| `APP_BASE_URL` | `https://your-app.onrender.com` |
+| `APP_BASE_URL` | `https://calling-system.cv` |
+| `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | LiveKit Cloud media server credentials |
+| `REDIS_HOST` / `REDIS_PASSWORD` / `REDIS_SSL` | Upstash Redis caching & rate-limiting |
+| `EMAIL_HOST` / `EMAIL_USERNAME` / `EMAIL_PASSWORD` / `EMAIL_FROM` | SMTP transactional email credentials |
 
 ### Frontend (bundled with the backend)
 
