@@ -28,7 +28,10 @@ public class SpaController {
     // (/login, /signup, /settings, ...) are single-segment, which this covers.
     @GetMapping(value = {
             "/",
-            "/{path:[^\\.]*}"
+            "/{path:[^\\.]*}",
+            "/meeting/{token:[^\\.]*}",
+            "/join/{code:[^\\.]*}",
+            "/u/{username:[^\\.]*}"
     })
     public String forward() {
         return "forward:/index.html";

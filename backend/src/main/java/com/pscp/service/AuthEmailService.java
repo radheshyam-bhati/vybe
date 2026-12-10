@@ -52,11 +52,11 @@ public class AuthEmailService {
         }
     }
 
-    public void sendMeetingInvite(String toEmail, String meetingTitle, String joinPath,
-                                  String inviterName, String startTime) {
+    public boolean sendMeetingInvite(String toEmail, String meetingTitle, String joinPath,
+                                     String inviterName, String startTime) {
         if (!emailEnabled || mailSender == null) {
             log.info("Email disabled — would send meeting invite to: {}", toEmail);
-            return;
+            return false;
         }
 
         try {
@@ -82,8 +82,10 @@ public class AuthEmailService {
                 ));
             mailSender.send(msg);
             log.info("Meeting invite sent to: {}", toEmail);
+            return true;
         } catch (Exception e) {
             log.error("Failed to send meeting invite to {}: {}", toEmail, e.getMessage());
+            return false;
         }
     }
 

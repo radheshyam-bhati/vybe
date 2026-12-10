@@ -231,7 +231,7 @@ public class MeetingController {
             return ResponseEntity.status(410).body(Map.of("success", false, "message", "This meeting has ended."));
         }
 
-        authEmailService.sendMeetingInvite(
+        boolean emailSent = authEmailService.sendMeetingInvite(
                 email.trim(),
                 meeting.getTitle(),
                 meeting.getJoinUrl(),
@@ -251,7 +251,7 @@ public class MeetingController {
             );
         }
 
-        return ResponseEntity.ok(Map.of("success", true, "data", Map.of("sent", true)));
+        return ResponseEntity.ok(Map.of("success", true, "data", Map.of("sent", emailSent)));
     }
 
     @PatchMapping("/{id}")
