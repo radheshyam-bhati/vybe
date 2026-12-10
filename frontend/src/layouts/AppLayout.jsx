@@ -72,7 +72,7 @@ export default function AppLayout() {
           {/* Premium Vybe Logo */}
           <Link
             to="/"
-            className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary font-heading text-xl font-black tracking-tighter text-primary-foreground"
+            className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-600 font-heading text-xl font-black tracking-tighter text-white shadow-md shadow-brand-600/25 transition-transform hover:scale-105"
           >
             V
           </Link>

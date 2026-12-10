@@ -8,42 +8,41 @@
   --font-heading: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Vybe monochrome design tokens (matches the approved preview) */
-  --color-background: #000000;
-  --color-foreground: #ffffff;
-  --color-card: #111111;
-  --color-card-foreground: #ffffff;
-  --color-popover: #111111;
-  --color-popover-foreground: #ffffff;
-  --color-primary: #ffffff;
-  --color-primary-foreground: #000000;
-  --color-secondary: #0a0a0a;
-  --color-secondary-foreground: #a1a1aa;
-  --color-tertiary: #e5e5e5;
-  --color-tertiary-foreground: #676666;
-  --color-muted: #111111;
-  --color-muted-foreground: #7b7b84;
-  --color-accent: #181818;
-  --color-accent-foreground: #ffffff;
+  /* Vybe Midnight-Slate & Trust-Blue Dark Theme (FaceTime / Zoom / Linear inspired) */
+  --color-background: #0b1120;
+  --color-foreground: #f8fafc;
+  --color-card: #111b2e;
+  --color-card-foreground: #f8fafc;
+  --color-popover: #111b2e;
+  --color-popover-foreground: #f8fafc;
+  --color-primary: #f8fafc;
+  --color-primary-foreground: #0b1120;
+  --color-secondary: #0f172a;
+  --color-secondary-foreground: #cbd5e1;
+  --color-tertiary: #e2e8f0;
+  --color-tertiary-foreground: #475569;
+  --color-muted: #17223b;
+  --color-muted-foreground: #94a3b8;
+  --color-accent: #1e293b;
+  --color-accent-foreground: #f8fafc;
   --color-destructive: #ef4444;
-  --color-destructive-foreground: #1c1c1c;
-  --color-border: #262626;
-  --color-input: #181818;
-  --color-ring: #e5e5e5;
+  --color-destructive-foreground: #ffffff;
+  --color-border: #1e2e4a;
+  --color-input: #142038;
+  --color-ring: #3b82f6;
 
-  /* Legacy brand ramp — kept so any unmigrated `brand-*` utility still
-     resolves, mapped onto the neutral palette. */
-  --color-brand-50: #fafafa;
-  --color-brand-100: #f5f5f5;
-  --color-brand-200: #e5e5e5;
-  --color-brand-300: #d4d4d8;
-  --color-brand-400: #a1a1aa;
-  --color-brand-500: #71717a;
-  --color-brand-600: #3f3f46;
-  --color-brand-700: #27272a;
-  --color-brand-800: #18181b;
-  --color-brand-900: #09090b;
-  --color-brand-950: #050505;
+  /* Trust Blue & Live Emerald brand ramp */
+  --color-brand-50: #eff6ff;
+  --color-brand-100: #dbeafe;
+  --color-brand-200: #bfdbfe;
+  --color-brand-300: #93c5fd;
+  --color-brand-400: #60a5fa;
+  --color-brand-500: #3b82f6;
+  --color-brand-600: #2563eb;
+  --color-brand-700: #1d4ed8;
+  --color-brand-800: #1e40af;
+  --color-brand-900: #1e3a8a;
+  --color-brand-950: #172554;
 
   --animate-fade-in: fade-in 0.2s ease-out;
   --animate-slide-up: slide-up 0.25s cubic-bezier(0.16, 1, 0.3, 1);
@@ -110,6 +109,10 @@ html, body, #root {
 body {
   font-family: var(--font-sans);
   background-color: var(--color-background);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 15% -10%, rgba(37, 99, 235, 0.14), transparent 60%),
+    radial-gradient(ellipse 60% 45% at 85% 110%, rgba(16, 185, 129, 0.08), transparent 55%);
+  background-attachment: fixed;
   color: var(--color-foreground);
   -webkit-font-smoothing: antialiased;
 }
@@ -129,29 +132,34 @@ body {
 }
 
 /* ── Light theme ──────────────────────────────────────────────────────────
-   The @theme block above defines the dark (true-black) palette. These
-   overrides swap in a clean neutral light palette when <html class="light">.
-   Primary inverts to near-black so filled buttons/bubbles stay legible. */
+   Crisp alabaster-slate canvas (#f4f7fb) with elevated pure-white cards
+   (#ffffff) and deep navy ink (#0f172a) for zero-glare daytime legibility. */
 .light {
-  --color-background: #ffffff;
-  --color-foreground: #0a0a0a;
+  --color-background: #f4f7fb;
+  --color-foreground: #0f172a;
   --color-card: #ffffff;
-  --color-card-foreground: #0a0a0a;
+  --color-card-foreground: #0f172a;
   --color-popover: #ffffff;
-  --color-popover-foreground: #0a0a0a;
-  --color-primary: #18181b;
-  --color-primary-foreground: #fafafa;
-  --color-secondary: #f4f4f5;
-  --color-secondary-foreground: #52525b;
-  --color-tertiary: #d4d4d8;
-  --color-tertiary-foreground: #3f3f46;
-  --color-muted: #f4f4f5;
-  --color-muted-foreground: #71717a;
-  --color-accent: #f4f4f5;
-  --color-accent-foreground: #18181b;
+  --color-popover-foreground: #0f172a;
+  --color-primary: #0f172a;
+  --color-primary-foreground: #ffffff;
+  --color-secondary: #ebf0f7;
+  --color-secondary-foreground: #475569;
+  --color-tertiary: #cbd5e1;
+  --color-tertiary-foreground: #334155;
+  --color-muted: #e2e8f0;
+  --color-muted-foreground: #64748b;
+  --color-accent: #e8effa;
+  --color-accent-foreground: #0f172a;
   --color-destructive: #dc2626;
-  --color-destructive-foreground: #fafafa;
-  --color-border: #e4e4e7;
-  --color-input: #f4f4f5;
-  --color-ring: #a1a1aa;
+  --color-destructive-foreground: #ffffff;
+  --color-border: #dce4f0;
+  --color-input: #ffffff;
+  --color-ring: #2563eb;
+}
+
+.light body {
+  background-image:
+    radial-gradient(ellipse 80% 50% at 15% -10%, rgba(37, 99, 235, 0.08), transparent 60%),
+    radial-gradient(ellipse 60% 45% at 85% 110%, rgba(16, 185, 129, 0.06), transparent 55%);
 }

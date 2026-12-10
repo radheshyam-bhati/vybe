@@ -18,8 +18,8 @@ export default function AuthLayout() {
       {/* Top Minimalist Header */}
       <header className="sticky top-0 z-50 flex w-full items-center justify-between border-b border-border bg-secondary/80 px-6 py-4 backdrop-blur-md">
         <Link to="/login" className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary shadow-lg">
-            <Zap className="text-primary-foreground" size={18} strokeWidth={2.5} />
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white shadow-lg shadow-brand-600/25">
+            <Zap size={18} strokeWidth={2.5} />
           </div>
           <div className="flex items-center">
             <span className="font-heading text-lg font-bold tracking-tight text-primary">VYBE</span>
@@ -108,9 +108,9 @@ export default function AuthLayout() {
 
           {/* Right Column: Interactive Forms Wrapper */}
           <div className="flex justify-center lg:col-span-6">
-            <div className="relative w-full max-w-md overflow-hidden rounded-xl border border-border bg-card p-8 shadow-2xl">
+            <div className="relative w-full max-w-md overflow-hidden rounded-2xl border border-border bg-card/95 p-8 shadow-2xl shadow-brand-950/20 backdrop-blur-xl">
               {/* Inner Glow Accent */}
-              <div className="absolute top-0 right-0 left-0 h-px bg-gradient-to-r from-transparent via-muted-foreground/20 to-transparent" />
+              <div className="absolute top-0 right-0 left-0 h-px bg-gradient-to-r from-transparent via-brand-500/40 to-transparent" />
               <Outlet />
             </div>
           </div>
