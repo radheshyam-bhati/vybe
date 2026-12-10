@@ -9,7 +9,7 @@ export const WS_BASE =
   import.meta.env.VITE_WS_BASE ||
   `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}`;
 export const GOOGLE_CLIENT_ID =
-  import.meta.env.VITE_GOOGLE_CLIENT_ID || '937571984728-9mbhqgbs1rr0fmu7ckv6u4dmfqagooi1.apps.googleusercontent.com';
+  import.meta.env.VITE_GOOGLE_CLIENT_ID || '859225432828-qpejpvvri30qhr54s2kqpu5epoagkrpe.apps.googleusercontent.com';
 export const VAPID_PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY || '';
 
 // ── window shims (used by src/ee2e/config/config.js and friends) ──
