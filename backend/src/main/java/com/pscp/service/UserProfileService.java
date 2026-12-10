@@ -101,4 +101,30 @@ public class UserProfileService {
             ipAddress, userAgent, "/api/users/me/password");
         log.info("Password changed for user: {}", userId);
     }
+
+    @Transactional
+    public void deleteAccount(UUID userId, String passwordOrConfirmation,
+                              String ipAddress, String userAgent) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+
+        boolean hasLocalPassword = user.getPasswordHash() != null && !user.getPasswordHash().isBlank();
+        if (hasLocalPassword) {
+            if (passwordOrConfirmation == null || !passwordEncoder.matches(passwordOrConfirmation, user.getPasswordHash())) {
+                throw new IllegalArgumentException("Current password is incorrect");
+            }
+        } else {
+            if (!"DELETE".equals(passwordOrConfirmation)) {
+                throw new IllegalArgumentException("Please type DELETE to confirm account deletion");
+            }
+        }
+
+        user.setActive(false);
+        user.setSearchable(false);
+        userRepository.save(user);
+        sessionService.revokeAllUserSessions(userId);
+        securityLogger.log("ACCOUNT_DELETED", user.getEmail(), userId,
+                ipAddress, userAgent, "/api/users/me");
+        log.info("Account deactivated/deleted for user: {}", userId);
+    }
 }

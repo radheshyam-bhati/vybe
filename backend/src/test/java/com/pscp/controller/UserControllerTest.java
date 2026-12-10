@@ -174,6 +174,35 @@ class UserControllerTest {
     }
 
     @Test
+    void updateSettings_invalidTheme_returns400() throws Exception {
+        User user = createMockUser();
+        UserSetting settings = new UserSetting();
+        settings.setUser(user);
+
+        given(sessionExtractor.extractUser(any())).willReturn(Optional.of(user));
+        given(userSettingRepository.findByUserId(any())).willReturn(Optional.of(settings));
+
+        mockMvc.perform(put("/api/users/me/settings")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"theme\": \"neon\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
+    }
+
+    @Test
+    void deleteAccount_success_returns200() throws Exception {
+        given(sessionExtractor.extractUser(any())).willReturn(Optional.of(createMockUser()));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/users/me")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"confirmation\": \"Secret123!@#\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+    }
+
+    @Test
     void searchUsers_success_returns200() throws Exception {
         User user = createMockUser();
         User other = new User();

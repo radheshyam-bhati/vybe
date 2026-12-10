@@ -10,6 +10,7 @@ public class UserDto {
     private String displayName;
     private String avatarUrl;
     private String statusMessage;
+    private String bio;
     private boolean isOnline;
     private Instant lastSeen;
 
@@ -25,6 +26,8 @@ public class UserDto {
     public void setAvatarUrl(String avatarUrl) { this.avatarUrl = avatarUrl; }
     public String getStatusMessage() { return statusMessage; }
     public void setStatusMessage(String statusMessage) { this.statusMessage = statusMessage; }
+    public String getBio() { return bio; }
+    public void setBio(String bio) { this.bio = bio; }
     public boolean isOnline() { return isOnline; }
     public void setOnline(boolean online) { isOnline = online; }
     public Instant getLastSeen() { return lastSeen; }
@@ -37,6 +40,7 @@ public class UserDto {
         dto.setDisplayName(user.getDisplayName());
         dto.setAvatarUrl(user.getAvatarUrl());
         dto.setStatusMessage(user.getStatusMessage());
+        dto.setBio(user.getBio());
         return dto;
     }
 }

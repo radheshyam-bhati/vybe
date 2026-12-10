@@ -142,4 +142,26 @@ class DeviceControllerTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.message").value("Device removed."));
     }
+
+    @Test
+    void revokeOtherDevices_success_returns200() throws Exception {
+        User user = createMockUser();
+        Device current = createMockDevice();
+        given(current.getDeviceUuid()).willReturn("current-uuid");
+
+        Device other = org.mockito.Mockito.mock(Device.class);
+        UUID otherId = UUID.randomUUID();
+        given(other.getId()).willReturn(otherId);
+        given(other.getDeviceUuid()).willReturn("other-uuid");
+
+        given(sessionExtractor.extractUser(any())).willReturn(Optional.of(user));
+        given(deviceRepository.findByUserId(userId)).willReturn(List.of(current, other));
+
+        mockMvc.perform(post("/api/devices/revoke-others")
+                        .with(csrf())
+                        .header("X-Device-Uuid", "current-uuid"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.revokedCount").value(1));
+    }
 }

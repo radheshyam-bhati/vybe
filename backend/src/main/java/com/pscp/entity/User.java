@@ -43,6 +43,9 @@ public class User {
     @Column(length = 200)
     private String statusMessage;
 
+    @Column(length = 500)
+    private String bio;
+
     @Column(nullable = false)
     private boolean isActive = true;
 
@@ -95,6 +98,8 @@ public class User {
     public void setAvatarUrl(String avatarUrl) { this.avatarUrl = avatarUrl; }
     public String getStatusMessage() { return statusMessage; }
     public void setStatusMessage(String statusMessage) { this.statusMessage = statusMessage; }
+    public String getBio() { return bio; }
+    public void setBio(String bio) { this.bio = bio; }
     public boolean isActive() { return isActive; }
     public void setActive(boolean active) { isActive = active; }
     public String getMfaSecret() { return mfaSecret; }

@@ -109,7 +109,7 @@ vybe:
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:8080,http://localhost:3000}
     allowed-methods: ${CORS_ALLOWED_METHODS:GET,POST,PUT,PATCH,DELETE,OPTIONS}
-    allowed-headers: ${CORS_ALLOWED_HEADERS:Accept,Content-Type,Authorization,X-CSRF-TOKEN,X-XSRF-TOKEN,X-Requested-With,Origin,Cache-Control}
+    allowed-headers: ${CORS_ALLOWED_HEADERS:Accept,Content-Type,Authorization,X-CSRF-TOKEN,X-XSRF-TOKEN,X-Requested-With,Origin,Cache-Control,X-Device-Uuid}
     exposed-headers: ${CORS_EXPOSED_HEADERS:Content-Disposition,X-CSRF-TOKEN,X-XSRF-TOKEN,X-Request-Id,X-Trace-Id}
     allow-credentials: ${CORS_ALLOW_CREDENTIALS:true}
     max-age-seconds: ${CORS_MAX_AGE:1800}

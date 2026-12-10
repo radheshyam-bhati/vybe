@@ -43,6 +43,15 @@ public class UserSetting {
     private boolean messagePreview = true;
 
     @Column(nullable = false)
+    private boolean callNotifications = true;
+
+    @Column(nullable = false)
+    private boolean emailNotifications = true;
+
+    @Column(nullable = false, length = 20)
+    private String profileVisibility = "everyone";
+
+    @Column(nullable = false)
     private boolean showOnlineStatus = true;
 
     @Column(nullable = false)
@@ -89,6 +98,12 @@ public class UserSetting {
     public void setSoundEnabled(boolean soundEnabled) { this.soundEnabled = soundEnabled; }
     public boolean isMessagePreview() { return messagePreview; }
     public void setMessagePreview(boolean messagePreview) { this.messagePreview = messagePreview; }
+    public boolean isCallNotifications() { return callNotifications; }
+    public void setCallNotifications(boolean callNotifications) { this.callNotifications = callNotifications; }
+    public boolean isEmailNotifications() { return emailNotifications; }
+    public void setEmailNotifications(boolean emailNotifications) { this.emailNotifications = emailNotifications; }
+    public String getProfileVisibility() { return profileVisibility; }
+    public void setProfileVisibility(String profileVisibility) { this.profileVisibility = profileVisibility; }
     public boolean isShowOnlineStatus() { return showOnlineStatus; }
     public void setShowOnlineStatus(boolean showOnlineStatus) { this.showOnlineStatus = showOnlineStatus; }
     public boolean isShowLastSeen() { return showLastSeen; }

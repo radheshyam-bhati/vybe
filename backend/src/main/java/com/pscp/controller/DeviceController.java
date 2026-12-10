@@ -88,6 +88,7 @@ public class DeviceController {
             return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
         }
 
+        String currentDeviceUuid = request.getHeader("X-Device-Uuid");
         var devices = deviceRepository.findByUserId(userOpt.get().getId());
         var list = devices.stream().map(d -> {
             Map<String, Object> map = new java.util.LinkedHashMap<>();
@@ -97,11 +98,32 @@ public class DeviceController {
             map.put("browserName", d.getBrowserName() != null ? d.getBrowserName() : "Unknown");
             map.put("operatingSystem", d.getOperatingSystem() != null ? d.getOperatingSystem() : "Unknown");
             map.put("trusted", d.isTrusted());
+            map.put("isCurrent", currentDeviceUuid != null && currentDeviceUuid.equals(d.getDeviceUuid()));
             map.put("lastSeen", d.getLastSeen() != null ? d.getLastSeen().toString() : "");
             return map;
         }).toList();
 
         return ResponseEntity.ok(Map.of("success", true, "data", list));
+    }
+
+    @PostMapping("/revoke-others")
+    public ResponseEntity<?> revokeOtherDevices(HttpServletRequest request) {
+        var userOpt = sessionExtractor.extractUser(request);
+        if (userOpt.isEmpty()) {
+            return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
+        }
+
+        String currentDeviceUuid = request.getHeader("X-Device-Uuid");
+        var devices = deviceRepository.findByUserId(userOpt.get().getId());
+        int revoked = 0;
+        for (Device d : devices) {
+            if (currentDeviceUuid == null || !currentDeviceUuid.equals(d.getDeviceUuid())) {
+                sessionService.revokeByDeviceId(d.getId());
+                deviceRepository.deleteById(d.getId());
+                revoked++;
+            }
+        }
+        return ResponseEntity.ok(Map.of("success", true, "message", "Logged out from other devices.", "revokedCount", revoked));
     }
 
     @PutMapping("/{id}")

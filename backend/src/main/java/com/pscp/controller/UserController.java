@@ -64,7 +64,21 @@ public class UserController {
         if (userOpt.isEmpty()) {
             return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
         }
-        return ResponseEntity.ok(Map.of("success", true, "data", UserDto.fromEntity(userOpt.get())));
+        User u = userOpt.get();
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", u.getId());
+        data.put("username", u.getUsername());
+        data.put("displayName", u.getDisplayName());
+        data.put("email", u.getEmail());
+        data.put("avatarUrl", u.getAvatarUrl());
+        data.put("statusMessage", u.getStatusMessage());
+        data.put("bio", u.getBio());
+        data.put("provider", u.getProvider() != null ? u.getProvider() : "local");
+        data.put("emailVerified", u.isEmailVerified());
+        data.put("searchable", u.isSearchable());
+        data.put("mfaEnabled", u.isMfaEnabled());
+        data.put("createdAt", u.getCreatedAt() != null ? u.getCreatedAt().toString() : null);
+        return ResponseEntity.ok(Map.of("success", true, "data", data));
     }
 
     @PutMapping("/users/me")
@@ -76,10 +90,25 @@ public class UserController {
 
         User user = userOpt.get();
         if (body.getDisplayName() != null) {
-            user.setDisplayName(body.getDisplayName().trim());
+            String trimmed = body.getDisplayName().trim();
+            if (trimmed.length() < 2 || trimmed.length() > 100) {
+                return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Display name must be between 2 and 100 characters."));
+            }
+            user.setDisplayName(trimmed);
         }
         if (body.getStatusMessage() != null) {
-            user.setStatusMessage(body.getStatusMessage());
+            String status = body.getStatusMessage().trim();
+            if (status.length() > 200) {
+                return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Status message must be at most 200 characters."));
+            }
+            user.setStatusMessage(status);
+        }
+        if (body.getBio() != null) {
+            String bio = body.getBio().trim();
+            if (bio.length() > 500) {
+                return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Bio must be at most 500 characters."));
+            }
+            user.setBio(bio);
         }
         if (body.getAvatarUrl() != null) {
             user.setAvatarUrl(body.getAvatarUrl());
@@ -98,9 +127,21 @@ public class UserController {
         if (file.isEmpty()) {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", "File is empty."));
         }
+        if (file.getSize() > 5L * 1024 * 1024) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Avatar must be 5 MB or smaller."));
+        }
+        String contentType = file.getContentType();
+        if (contentType == null || !(contentType.equals("image/jpeg") || contentType.equals("image/png")
+                || contentType.equals("image/webp") || contentType.equals("image/gif"))) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Only JPEG, PNG, WebP, or GIF images are allowed."));
+        }
         try {
-            String ext = file.getOriginalFilename() != null && file.getOriginalFilename().contains(".")
-                ? file.getOriginalFilename().substring(file.getOriginalFilename().lastIndexOf('.')) : ".png";
+            String ext = switch (contentType) {
+                case "image/jpeg" -> ".jpg";
+                case "image/webp" -> ".webp";
+                case "image/gif" -> ".gif";
+                default -> ".png";
+            };
             String filename = "avatar_" + UUID.randomUUID() + ext;
             Path uploadDir = Paths.get(fileStoragePath, "avatars");
             Files.createDirectories(uploadDir);
@@ -172,20 +213,76 @@ public class UserController {
                     return s;
                 });
 
-        if (body.getTheme() != null) settings.setTheme(body.getTheme());
-        if (body.getLanguage() != null) settings.setLanguage(body.getLanguage());
-        if (body.getFontSize() != null) settings.setFontSize(body.getFontSize());
-        if (body.getChatDensity() != null) settings.setChatDensity(body.getChatDensity());
+        if (body.getTheme() != null) {
+            if (!java.util.Set.of("dark", "light", "system").contains(body.getTheme())) {
+                return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Invalid theme."));
+            }
+            settings.setTheme(body.getTheme());
+        }
+        if (body.getLanguage() != null) {
+            if (!java.util.Set.of("en", "hi", "es").contains(body.getLanguage())) {
+                return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Unsupported language."));
+            }
+            settings.setLanguage(body.getLanguage());
+        }
+        if (body.getFontSize() != null) {
+            if (!java.util.Set.of("small", "medium", "large").contains(body.getFontSize())) {
+                return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Invalid fontSize."));
+            }
+            settings.setFontSize(body.getFontSize());
+        }
+        if (body.getChatDensity() != null) {
+            if (!java.util.Set.of("compact", "comfortable", "spacious").contains(body.getChatDensity())) {
+                return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Invalid chatDensity."));
+            }
+            settings.setChatDensity(body.getChatDensity());
+        }
         if (body.getNotificationsEnabled() != null) settings.setNotificationsEnabled(body.getNotificationsEnabled());
         if (body.getSoundEnabled() != null) settings.setSoundEnabled(body.getSoundEnabled());
         if (body.getMessagePreview() != null) settings.setMessagePreview(body.getMessagePreview());
+        if (body.getCallNotifications() != null) settings.setCallNotifications(body.getCallNotifications());
+        if (body.getEmailNotifications() != null) settings.setEmailNotifications(body.getEmailNotifications());
         if (body.getShowOnlineStatus() != null) settings.setShowOnlineStatus(body.getShowOnlineStatus());
         if (body.getShowLastSeen() != null) settings.setShowLastSeen(body.getShowLastSeen());
         if (body.getReadReceipts() != null) settings.setReadReceipts(body.getReadReceipts());
         if (body.getTypingIndicator() != null) settings.setTypingIndicator(body.getTypingIndicator());
+        if (body.getProfileVisibility() != null) {
+            if (!java.util.Set.of("everyone", "contacts", "nobody").contains(body.getProfileVisibility())) {
+                return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Invalid profileVisibility."));
+            }
+            settings.setProfileVisibility(body.getProfileVisibility());
+            user.setSearchable(!"nobody".equals(body.getProfileVisibility()));
+            userRepository.save(user);
+        }
 
-        userSettingRepository.save(settings);
-        return ResponseEntity.ok(Map.of("success", true, "message", "Settings updated."));
+        UserSetting saved = userSettingRepository.save(settings);
+        if (saved == null) saved = settings;
+        return ResponseEntity.ok(Map.of("success", true, "message", "Settings updated.", "data", saved));
+    }
+
+    @DeleteMapping("/users/me")
+    public ResponseEntity<?> deleteAccount(@RequestBody(required = false) Map<String, String> body,
+                                           HttpServletRequest httpRequest) {
+        var userOpt = sessionExtractor.extractUser(httpRequest);
+        if (userOpt.isEmpty()) {
+            return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
+        }
+        String confirmation = body != null ? body.get("confirmation") : null;
+        try {
+            userProfileService.deleteAccount(
+                    userOpt.get().getId(),
+                    confirmation,
+                    httpRequest.getRemoteAddr(),
+                    httpRequest.getHeader("User-Agent"));
+            org.springframework.http.ResponseCookie cleared = org.springframework.http.ResponseCookie
+                    .from("__Host-user_session", "")
+                    .httpOnly(true).secure(true).path("/").maxAge(0).sameSite("Strict").build();
+            return ResponseEntity.ok()
+                    .header(org.springframework.http.HttpHeaders.SET_COOKIE, cleared.toString())
+                    .body(Map.of("success", true, "message", "Account deleted."));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", e.getMessage()));
+        }
     }
 
     @GetMapping("/users/search")

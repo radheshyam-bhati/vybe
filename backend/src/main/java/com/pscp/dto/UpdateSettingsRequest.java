@@ -9,6 +9,9 @@ public class UpdateSettingsRequest {
     private Boolean notificationsEnabled;
     private Boolean soundEnabled;
     private Boolean messagePreview;
+    private Boolean callNotifications;
+    private Boolean emailNotifications;
+    private String profileVisibility;
     private Boolean showOnlineStatus;
     private Boolean showLastSeen;
     private Boolean readReceipts;
@@ -30,6 +33,12 @@ public class UpdateSettingsRequest {
     public void setSoundEnabled(Boolean soundEnabled) { this.soundEnabled = soundEnabled; }
     public Boolean getMessagePreview() { return messagePreview; }
     public void setMessagePreview(Boolean messagePreview) { this.messagePreview = messagePreview; }
+    public Boolean getCallNotifications() { return callNotifications; }
+    public void setCallNotifications(Boolean callNotifications) { this.callNotifications = callNotifications; }
+    public Boolean getEmailNotifications() { return emailNotifications; }
+    public void setEmailNotifications(Boolean emailNotifications) { this.emailNotifications = emailNotifications; }
+    public String getProfileVisibility() { return profileVisibility; }
+    public void setProfileVisibility(String profileVisibility) { this.profileVisibility = profileVisibility; }
     public Boolean getShowOnlineStatus() { return showOnlineStatus; }
     public void setShowOnlineStatus(Boolean showOnlineStatus) { this.showOnlineStatus = showOnlineStatus; }
     public Boolean getShowLastSeen() { return showLastSeen; }
