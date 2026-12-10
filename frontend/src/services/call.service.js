@@ -29,9 +29,16 @@ export const callService = {
   // Resolve a public /meeting/<token> invite link (requires auth).
   resolveMeetingLink: (token) => apiGet(`/api/meetings/join/${encodeURIComponent(token)}`),
 
-  // Email a meeting invitation to an arbitrary address.
-  inviteMeetingEmail: (meetingId, email) =>
-    apiPost(`/api/meetings/${meetingId}/invite-email`, { email }),
+  // Email a meeting invitation to one or multiple addresses.
+  inviteMeetingEmail: (meetingId, emailOrEmails) =>
+    apiPost(
+      `/api/meetings/${meetingId}/invite-email`,
+      Array.isArray(emailOrEmails) ? { emails: emailOrEmails } : { email: emailOrEmails }
+    ),
+
+  // Regenerate a meeting's invite link (creator-only; invalidates previous link).
+  regenerateMeetingLink: (meetingId) =>
+    apiPost(`/api/meetings/${meetingId}/regenerate-link`, {}),
 
   // Mint a LiveKit access token for a meeting-* media room.
   roomToken: (room) => apiPost('/api/meetings/room-token', { room }),

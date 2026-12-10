@@ -189,4 +189,48 @@ class MeetingControllerTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.title").value("Test meeting"));
     }
+
+    @Test
+    void regenerateLink_creatorAllowed_updatesJoinUrl() throws Exception {
+        Meeting m = meeting();
+        m.setJoinUrl("/meeting/oldtoken");
+        given(sessionExtractor.extractUser(any())).willReturn(Optional.of(user(creatorId)));
+        given(meetingRepository.findById(meetingId)).willReturn(Optional.of(m));
+        given(meetingRepository.save(any())).willAnswer(inv -> inv.getArgument(0));
+
+        mockMvc.perform(post("/api/meetings/%s/regenerate-link".formatted(meetingId))
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.joinUrl").isNotEmpty());
+    }
+
+    @Test
+    void regenerateLink_nonCreatorForbidden_returns403() throws Exception {
+        given(sessionExtractor.extractUser(any())).willReturn(Optional.of(user(intruderId)));
+        given(meetingRepository.findById(meetingId)).willReturn(Optional.of(meeting()));
+
+        mockMvc.perform(post("/api/meetings/%s/regenerate-link".formatted(meetingId))
+                        .with(csrf()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success").value(false));
+    }
+
+    @Test
+    void inviteByEmail_batchEmails_returnsPerRecipientStatus() throws Exception {
+        Meeting m = meeting();
+        m.setJoinUrl("/meeting/abc123");
+        given(sessionExtractor.extractUser(any())).willReturn(Optional.of(user(creatorId)));
+        given(meetingRepository.findById(meetingId)).willReturn(Optional.of(m));
+        given(authEmailService.sendMeetingInvite(any(), any(), any(), any(), any())).willReturn(true);
+
+        mockMvc.perform(post("/api/meetings/%s/invite-email".formatted(meetingId))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"emails\": [\"a@example.com\", \"b@example.com\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.sent").value(true))
+                .andExpect(jsonPath("$.data.results.length()").value(2));
+    }
 }

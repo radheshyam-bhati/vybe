@@ -194,24 +194,38 @@ public class MeetingController {
     }
 
     /**
-     * Email a meeting invitation to an arbitrary address. Only the meeting
+     * Email a meeting invitation to one or more addresses. Only the meeting
      * creator or a member of the meeting's conversation may send invites.
-     * Delivery is handled by the existing mail infrastructure
-     * ({@code vybe.email.enabled}); when mail is disabled the endpoint still
-     * succeeds so the UI can report the invite as queued.
+     * Returns per-recipient delivery status so the UI never fakes delivery.
      */
     @PostMapping("/{id}/invite-email")
     public ResponseEntity<?> inviteByEmail(@PathVariable UUID id,
-                                           @RequestBody Map<String, String> body,
+                                           @RequestBody Map<String, Object> body,
                                            HttpServletRequest request) {
         var userOpt = sessionExtractor.extractUser(request);
         if (userOpt.isEmpty()) {
             return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
         }
 
-        String email = body.get("email");
-        if (email == null || email.isBlank() || !email.contains("@")) {
-            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "A valid email address is required."));
+        List<String> targets = new java.util.ArrayList<>();
+        Object single = body.get("email");
+        if (single instanceof String s && !s.isBlank()) {
+            targets.add(s.trim());
+        }
+        Object batch = body.get("emails");
+        if (batch instanceof List<?> list) {
+            for (Object item : list) {
+                if (item instanceof String s && !s.isBlank()) {
+                    String trimmed = s.trim();
+                    if (!targets.contains(trimmed)) targets.add(trimmed);
+                }
+            }
+        }
+        if (targets.isEmpty() || targets.stream().anyMatch(e -> !e.contains("@"))) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "At least one valid email address is required."));
+        }
+        if (targets.size() > 25) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Maximum 25 recipients per invite batch."));
         }
 
         var opt = meetingRepository.findById(id);
@@ -231,27 +245,63 @@ public class MeetingController {
             return ResponseEntity.status(410).body(Map.of("success", false, "message", "This meeting has ended."));
         }
 
-        boolean emailSent = authEmailService.sendMeetingInvite(
-                email.trim(),
-                meeting.getTitle(),
-                meeting.getJoinUrl(),
-                user.getDisplayName(),
-                meeting.getStartTime() != null ? meeting.getStartTime().toString() : null);
+        String startStr = meeting.getStartTime() != null ? meeting.getStartTime().toString() : null;
+        List<Map<String, Object>> results = new java.util.ArrayList<>();
+        boolean allSent = true;
+        for (String targetEmail : targets) {
+            boolean sent = authEmailService.sendMeetingInvite(
+                    targetEmail,
+                    meeting.getTitle(),
+                    meeting.getJoinUrl(),
+                    user.getDisplayName(),
+                    startStr);
+            if (!sent) allSent = false;
+            results.add(Map.of("email", targetEmail, "sent", sent));
 
-        if (userRepository != null && notificationService != null) {
-            userRepository.findByEmail(email.trim().toLowerCase()).ifPresent(invitedUser ->
-                    notificationService.createNotification(
-                            invitedUser.getId(),
-                            "meeting_invite",
-                            "Meeting invite: " + meeting.getTitle(),
-                            user.getDisplayName() + " invited you to join a Vybe meeting.",
-                            meeting.getId(),
-                            "MEETING"
-                    )
-            );
+            if (userRepository != null && notificationService != null) {
+                userRepository.findByEmail(targetEmail.toLowerCase()).ifPresent(invitedUser ->
+                        notificationService.createNotification(
+                                invitedUser.getId(),
+                                "meeting_invite",
+                                "Meeting invite: " + meeting.getTitle(),
+                                user.getDisplayName() + " invited you to join a Vybe meeting.",
+                                meeting.getId(),
+                                "MEETING"
+                        )
+                );
+            }
         }
 
-        return ResponseEntity.ok(Map.of("success", true, "data", Map.of("sent", emailSent)));
+        return ResponseEntity.ok(Map.of("success", true, "data", Map.of("sent", allSent, "results", results)));
+    }
+
+    /**
+     * Regenerate the meeting's join link token, immediately invalidating the previous link.
+     * Only the meeting creator may regenerate the link.
+     */
+    @PostMapping("/{id}/regenerate-link")
+    public ResponseEntity<?> regenerateLink(@PathVariable UUID id, HttpServletRequest request) {
+        var userOpt = sessionExtractor.extractUser(request);
+        if (userOpt.isEmpty()) {
+            return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
+        }
+
+        var opt = meetingRepository.findById(id);
+        if (opt.isEmpty()) {
+            return ResponseEntity.status(404).body(Map.of("success", false, "message", "Meeting not found."));
+        }
+
+        Meeting meeting = opt.get();
+        if (!meeting.getCreatorId().equals(userOpt.get().getId())) {
+            return ResponseEntity.status(403).body(Map.of("success", false, "message", "Only the creator can regenerate the meeting link."));
+        }
+        if ("ENDED".equals(meeting.getStatus()) || "CANCELLED".equals(meeting.getStatus())) {
+            return ResponseEntity.status(410).body(Map.of("success", false, "message", "Cannot regenerate link for a closed meeting."));
+        }
+
+        meeting.setJoinUrl("/meeting/" + UUID.randomUUID().toString().replace("-", ""));
+        meeting = meetingRepository.save(meeting);
+        return ResponseEntity.ok(Map.of("success", true, "data", toDto(meeting)));
     }
 
     @PatchMapping("/{id}")
