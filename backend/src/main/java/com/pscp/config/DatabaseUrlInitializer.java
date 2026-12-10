@@ -36,9 +36,9 @@ public class DatabaseUrlInitializer implements ApplicationContextInitializer<Con
             System.out.println("✅ Built JDBC URL from PG* env vars: jdbc:postgresql://" + pgHost + ":" + pgPort + "/" + pgDatabase + "?user=***&password=***&sslmode=disable");
             jdbcUrl = jdbcUrlBuilt;
         } else {
-            // Fallback: convert DATABASE_URL from postgres:// to jdbc:postgresql://
+            // Fallback: convert DATABASE_URL from postgres:// or postgresql:// to jdbc:postgresql://
             String databaseUrl = environment.getProperty("DATABASE_URL");
-            if (databaseUrl != null && databaseUrl.startsWith("postgres://")) {
+            if (databaseUrl != null && (databaseUrl.startsWith("postgres://") || databaseUrl.startsWith("postgresql://"))) {
                 String jdbcUrlConverted = convertPostgresUrlToJdbc(databaseUrl);
                 System.out.println("✅ Converted DATABASE_URL to JDBC format");
                 jdbcUrl = jdbcUrlConverted;
@@ -50,18 +50,19 @@ public class DatabaseUrlInitializer implements ApplicationContextInitializer<Con
             Map<String, Object> properties = new HashMap<>();
             properties.put("spring.datasource.url", jdbcUrl);
             properties.put("spring.datasource.hikari.jdbc-url", jdbcUrl);
-            properties.put("flyway.url", jdbcUrl);
+            properties.put("spring.flyway.url", jdbcUrl);
 
             MutablePropertySources propertySources = environment.getPropertySources();
             propertySources.addFirst(new MapPropertySource("flyioDatabaseUrl", properties));
 
-            System.out.println("✅ Set spring.datasource.url and flyway.url to JDBC format");
+            System.out.println("✅ Set spring.datasource.url and spring.flyway.url to JDBC format");
         }
     }
 
     private String convertPostgresUrlToJdbc(String postgresUrl) {
-        // postgres://user:pass@host:port/db?params -> jdbc:postgresql://host:port/db?user=user&password=pass&params
-        String urlNoPrefix = postgresUrl.substring("postgres://".length());
+        // postgres:// or postgresql://user:pass@host[:port]/db[?params] -> jdbc:postgresql://host[:port]/db?user=user&password=pass[&params]
+        String prefix = postgresUrl.startsWith("postgresql://") ? "postgresql://" : "postgres://";
+        String urlNoPrefix = postgresUrl.substring(prefix.length());
         int queryStart = urlNoPrefix.indexOf('?');
         String userPassHostDb = queryStart >= 0 ? urlNoPrefix.substring(0, queryStart) : urlNoPrefix;
         String params = queryStart >= 0 ? urlNoPrefix.substring(queryStart + 1) : "";
@@ -69,13 +70,26 @@ public class DatabaseUrlInitializer implements ApplicationContextInitializer<Con
         String userPass = userPassHostDb.substring(0, userPassHostDb.lastIndexOf('@'));
         String hostDb = userPassHostDb.substring(userPassHostDb.lastIndexOf('@') + 1);
 
-        String user = userPass.substring(0, userPass.indexOf(':'));
-        String password = userPass.substring(userPass.indexOf(':') + 1);
+        int colonIdx = userPass.indexOf(':');
+        String user = colonIdx >= 0 ? userPass.substring(0, colonIdx) : userPass;
+        String password = colonIdx >= 0 ? userPass.substring(colonIdx + 1) : "";
 
-        String hostPort = hostDb.substring(0, hostDb.lastIndexOf('/'));
-        String database = hostDb.substring(hostDb.lastIndexOf('/') + 1);
+        int slashIdx = hostDb.indexOf('/');
+        String hostPort = slashIdx >= 0 ? hostDb.substring(0, slashIdx) : hostDb;
+        String database = slashIdx >= 0 ? hostDb.substring(slashIdx + 1) : "";
 
-        return String.format("jdbc:postgresql://%s/%s?user=%s&password=%s&%s",
-                hostPort, database, user, password, params.isEmpty() ? "sslmode=disable" : params + "&sslmode=disable");
+        StringBuilder sb = new StringBuilder("jdbc:postgresql://")
+                .append(hostPort)
+                .append("/")
+                .append(database)
+                .append("?user=").append(user)
+                .append("&password=").append(password);
+        if (!params.isEmpty()) {
+            sb.append("&").append(params);
+        }
+        if (!params.contains("sslmode=")) {
+            sb.append("&sslmode=prefer");
+        }
+        return sb.toString();
     }
 }
