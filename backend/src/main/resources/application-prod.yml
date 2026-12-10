@@ -87,8 +87,8 @@ vybe:
   security:
     strict-api-auth: true
   csp:
-    script-src: ${CSP_SCRIPT_SRC:'self' 'nonce-{nonce}'}
-    style-src: ${CSP_STYLE_SRC:'self' 'unsafe-inline'}
+    script-src: ${CSP_SCRIPT_SRC:'self' https://accounts.google.com https://www.gstatic.com 'nonce-{nonce}'}
+    style-src: ${CSP_STYLE_SRC:'self' https://fonts.googleapis.com https://accounts.google.com https://www.gstatic.com 'unsafe-inline'}
   cors:
     allowed-origins: ${CORS_ORIGINS:https://chat.example.com}
     allowed-methods: ${CORS_ALLOWED_METHODS:GET,POST,PUT,PATCH,DELETE,OPTIONS}
