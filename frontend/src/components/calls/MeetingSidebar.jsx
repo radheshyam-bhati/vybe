@@ -1,0 +1,164 @@
+import {
+  UserPlus,
+  X,
+  Crown,
+  Signal,
+  Mic,
+  MicOff,
+  Video,
+  VideoOff,
+  MonitorCog,
+} from 'lucide-react';
+import Avatar from '../ui/Avatar.jsx';
+
+function ConnectionBadge({ quality }) {
+  if (quality == null) return null;
+  const label =
+    quality === 3 || quality === 'excellent'
+      ? 'Excellent'
+      : quality === 2 || quality === 'good'
+      ? 'Good'
+      : quality === 1 || quality === 'poor'
+      ? 'Poor'
+      : 'Fair';
+  const color =
+    label === 'Excellent' || label === 'Good'
+      ? 'text-emerald-500'
+      : label === 'Poor'
+      ? 'text-destructive'
+      : 'text-amber-500';
+  return (
+    <span title={`Connection: ${label}`} className={`inline-flex items-center ${color}`}>
+      <Signal size={12} />
+    </span>
+  );
+}
+
+export default function MeetingSidebar({
+  visible,
+  totalParticipants,
+  participants,
+  remoteCount,
+  isHost,
+  rcSession,
+  onOpenInvite,
+  onClose,
+  onRequestControl,
+  onEndControl,
+}) {
+  return (
+    <aside
+      className={`fixed inset-y-0 right-0 z-30 flex flex-col border-l border-zinc-200 bg-white transition-all duration-300 ease-out dark:border-white/10 dark:bg-[#111622] lg:static ${
+        visible
+          ? 'w-80 translate-x-0 opacity-100'
+          : 'pointer-events-none w-0 translate-x-full overflow-hidden border-l-0 opacity-0 lg:translate-x-0'
+      }`}
+    >
+      <div className="flex w-80 shrink-0 items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-white/10">
+        <div className="flex items-center gap-2">
+          <h3 className="font-heading text-xs font-bold tracking-wider text-zinc-500 uppercase dark:text-zinc-400">
+            Participants
+          </h3>
+          <span className="rounded-full bg-zinc-100 px-2 py-0.5 font-mono text-[10px] font-semibold dark:bg-white/10">
+            {totalParticipants}
+          </span>
+        </div>
+        <div className="flex items-center gap-1">
+          <button
+            onClick={onOpenInvite}
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-blue-600 transition-colors hover:bg-blue-500/10 dark:text-blue-400"
+            title="Invite people"
+          >
+            <UserPlus size={13} />
+            <span>Invite</span>
+          </button>
+          <button
+            onClick={onClose}
+            className="rounded-lg p-1 text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-white/10"
+            title="Hide sidebar"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      </div>
+
+      <div className="w-80 flex-1 space-y-5 overflow-y-auto p-3.5">
+        <div className="space-y-1.5">
+          {participants.map((p) => (
+            <div
+              key={p.sid}
+              className={`flex items-center justify-between rounded-xl border px-2.5 py-2 transition-colors ${
+                p.isSpeaking
+                  ? 'border-blue-500/50 bg-blue-500/5'
+                  : 'border-zinc-200/80 bg-zinc-50/70 dark:border-white/5 dark:bg-white/[0.03]'
+              }`}
+            >
+              <div className="flex min-w-0 items-center gap-2.5">
+                <Avatar name={p.name} size="sm" />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate text-xs font-medium">
+                      {p.isLocal ? `${p.name} (You)` : p.name}
+                    </span>
+                    {p.isLocal && isHost && (
+                      <Crown size={11} className="shrink-0 text-amber-500" title="Host" />
+                    )}
+                  </div>
+                  <span className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                    {p.isSpeaking ? 'Speaking' : p.screenSharing ? 'Sharing screen' : 'Connected'}
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <ConnectionBadge quality={p.connectionQuality} />
+                {p.audioEnabled ? (
+                  <Mic size={13} className="text-emerald-500" />
+                ) : (
+                  <MicOff size={13} className="text-red-500" />
+                )}
+                {p.videoEnabled ? (
+                  <Video size={13} className="text-zinc-600 dark:text-zinc-300" />
+                ) : (
+                  <VideoOff size={13} className="text-zinc-400/60" />
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="space-y-2.5 border-t border-zinc-200 pt-4 dark:border-white/10">
+          <div className="flex items-center justify-between">
+            <h4 className="flex items-center gap-1.5 text-xs font-semibold">
+              <MonitorCog size={14} className="text-blue-500" />
+              <span>Remote Control</span>
+            </h4>
+            <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-500 dark:bg-white/10 dark:text-zinc-400">
+              {rcSession ? 'Active' : 'Permission required'}
+            </span>
+          </div>
+          <p className="text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+            Assist a participant only after they approve your request. Control can be stopped anytime.
+          </p>
+          {rcSession ? (
+            <button
+              onClick={onEndControl}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-red-500/15 px-3 py-2 text-xs font-medium text-red-600 transition-colors hover:bg-red-500/25 dark:text-red-400"
+            >
+              <MonitorCog size={14} />
+              <span>Stop Control ({rcSession.mode})</span>
+            </button>
+          ) : (
+            <button
+              onClick={onRequestControl}
+              disabled={remoteCount === 0}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-medium transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10"
+            >
+              <MonitorCog size={14} />
+              <span>Request Remote Control</span>
+            </button>
+          )}
+        </div>
+      </div>
+    </aside>
+  );
+}
