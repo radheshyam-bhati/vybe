@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { PhoneOff, Phone, Video } from 'lucide-react';
 import { useCallStore } from '../../store/callStore.js';
 import { useUiStore } from '../../store/uiStore.js';
 import { mediaService } from '../../services/media.service.js';
+import { callService } from '../../services/call.service.js';
 import { apiPost } from '../../services/api.js';
 import Avatar from '../ui/Avatar.jsx';
 
@@ -16,7 +18,6 @@ export default function IncomingCallModal() {
   const setConnected = useCallStore((s) => s.setConnected);
   const toast = useUiStore((s) => s.toast);
   const [busy, setBusy] = useState(false);
-  const ringRef = useRef(null);
 
   // Ring tone via WebAudio (no asset needed)
   useEffect(() => {
@@ -49,7 +50,8 @@ export default function IncomingCallModal() {
     setBusy(true);
     try {
       const callId = incoming.callId;
-      // Join the media room for this call session
+      // Mark ourselves as joined on the call session, then enter the media room.
+      await callService.join(callId).catch(() => {});
       await mediaService.joinCall(callId, { withVideo: incoming.withVideo });
       const peerName = incoming.fromName || 'Contact';
       startCall({
@@ -80,15 +82,15 @@ export default function IncomingCallModal() {
   const isVideo = incoming.callType === 'video' || incoming.withVideo;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/90 backdrop-blur-sm">
-      <div className="animate-fade-in flex w-[min(92vw,420px)] flex-col items-center gap-6 rounded-3xl border border-white/10 bg-zinc-900/95 p-10 text-center shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/90 backdrop-blur-sm">
+      <div className="animate-fade-in flex w-[min(92vw,420px)] flex-col items-center gap-6 rounded-xl border border-border bg-card/95 p-10 text-center shadow-2xl">
         <div className="relative">
-          <div className="animate-ring absolute inset-0 rounded-full border-2 border-brand-500/40" />
+          <div className="animate-ring absolute inset-0 rounded-full border-2 border-primary/40" />
           <Avatar name={incoming.fromName} size={96} />
         </div>
         <div>
-          <p className="text-xl font-semibold text-white">{incoming.fromName}</p>
-          <p className="mt-1 text-sm text-zinc-500">
+          <p className="text-xl font-semibold text-foreground">{incoming.fromName}</p>
+          <p className="mt-1 text-sm text-muted-foreground">
             Incoming {isVideo ? 'video' : 'voice'} call…
           </p>
         </div>
@@ -96,18 +98,18 @@ export default function IncomingCallModal() {
           <button
             onClick={decline}
             disabled={busy}
-            className="flex h-16 w-16 items-center justify-center rounded-full bg-red-600 text-2xl text-white shadow-lg transition-all hover:bg-red-500 active:scale-95 disabled:opacity-50"
+            className="flex h-16 w-16 items-center justify-center rounded-full bg-destructive text-destructive-foreground shadow-lg transition-all hover:opacity-90 active:scale-95 disabled:opacity-50"
             title="Decline"
           >
-            📞
+            <PhoneOff size={26} />
           </button>
           <button
             onClick={accept}
             disabled={busy}
-            className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-600 text-2xl text-white shadow-lg transition-all hover:bg-emerald-500 active:scale-95 disabled:opacity-50"
+            className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-600 text-white shadow-lg transition-all hover:bg-emerald-500 active:scale-95 disabled:opacity-50"
             title="Accept"
           >
-            {isVideo ? '🎥' : '🎙️'}
+            {isVideo ? <Video size={26} /> : <Phone size={26} />}
           </button>
         </div>
       </div>

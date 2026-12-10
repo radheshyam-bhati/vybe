@@ -169,7 +169,7 @@ export default function ScreenShareControls({ onClose }) {
               onClick={() => setMode(m.value)}
               className={`w-full flex items-center gap-3 p-3 rounded-xl border transition-all ${
                 mode === m.value
-                  ? 'border-brand-500 bg-brand-500/10 text-white'
+                  ? 'border-primary/40 bg-primary/10 text-foreground'
                   : 'border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10'
               }`}
             >
@@ -178,7 +178,7 @@ export default function ScreenShareControls({ onClose }) {
                 <p className="font-medium">{m.label}</p>
                 <p className="text-xs text-zinc-500">{m.desc}</p>
               </div>
-              {mode === m.value && <span className="text-brand-400">✓</span>}
+              {mode === m.value && <span className="text-primary">✓</span>}
             </button>
           ))}
         </div>
@@ -212,7 +212,7 @@ export default function ScreenShareControls({ onClose }) {
           <button
             onClick={handleStartShare}
             disabled={mode === ScreenShareMode.REGION && !regionRef.current}
-            className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-brand-600 text-white font-medium hover:bg-brand-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-primary text-primary-foreground font-medium hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
             <span>📤</span>
             <span>Start Sharing</span>
@@ -255,7 +255,7 @@ export default function ScreenShareControls({ onClose }) {
               onClick={() => handleQualityChange(q)}
               className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-all ${
                 viewerQuality === q
-                  ? 'bg-brand-600 text-white'
+                  ? 'bg-primary text-primary-foreground'
                   : 'bg-white/5 text-zinc-300 hover:bg-white/10'
               }`}
             >

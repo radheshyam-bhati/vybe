@@ -1,7 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
+import {
+  Mic,
+  MicOff,
+  Video,
+  VideoOff,
+  Monitor,
+  Settings2,
+  PhoneOff,
+  MonitorCog,
+  ShieldCheck,
+  Activity,
+  SlidersHorizontal
+} from 'lucide-react';
 import { useCallStore } from '../../store/callStore.js';
 import { useUiStore } from '../../store/uiStore.js';
 import { mediaService, onMediaEvent } from '../../services/media.service.js';
+import { callService } from '../../services/call.service.js';
 import { createRemoteControlManager } from '../../services/remoteControl.service.js';
 import Avatar from '../ui/Avatar.jsx';
 import Spinner from '../ui/Spinner.jsx';
@@ -11,8 +25,9 @@ import RemoteControlIndicator from './RemoteControlIndicator.jsx';
 import RemoteControlRequestModal from './RemoteControlRequestModal.jsx';
 
 /**
- * Full-screen in-call overlay: local + remote video tiles, participant list,
- * and the call control bar (mute / camera / screen share / hang up).
+ * Full-screen in-call overlay matching the approved preview: meeting top bar,
+ * participant video grid, floating control bar and a right-hand participants /
+ * remote-control panel.
  */
 export default function CallPanel() {
   const activeCall = useCallStore((s) => s.activeCall);
@@ -27,6 +42,8 @@ export default function CallPanel() {
   const tilesRef = useRef(new Map()); // participantSid -> <video> element
   const [tiles, setTiles] = useState([]); // [{ sid, name, element }]
   const [elapsed, setElapsed] = useState(0);
+  const [showDevices, setShowDevices] = useState(false);
+  const [devices, setDevices] = useState({ audioinput: [], videoinput: [], audiooutput: [] });
 
   // Remote control
   const rcManagerRef = useRef(null);
@@ -72,6 +89,14 @@ export default function CallPanel() {
       if (event === 'count-changed') {
         useCallStore.getState().setParticipantCount(payload);
       }
+      if (event === 'reconnecting') {
+        useCallStore.getState().setConnected(false);
+        toast('Connection unstable — reconnecting…', 'info');
+      }
+      if (event === 'reconnected') {
+        useCallStore.getState().setConnected(true);
+        toast('Reconnected to call', 'success');
+      }
       if (event === 'disconnected' || event === 'left') {
         useCallStore.getState().endCall();
       }
@@ -88,10 +113,8 @@ export default function CallPanel() {
 
     if (!room || !signaling) return;
 
-    // Create RC manager
     rcManagerRef.current = createRemoteControlManager(room, signaling);
 
-    // Handle incoming remote control requests
     const handleRCRequest = (data) => {
       setIncomingRCRequest({
         fromUserId: data.fromUserId,
@@ -102,7 +125,6 @@ export default function CallPanel() {
       });
     };
 
-    // Handle remote control responses
     const handleRCResponse = (data) => {
       if (data.type === 'remote-control.accept') {
         setRCSession({
@@ -127,11 +149,9 @@ export default function CallPanel() {
       }
     };
 
-    // Handle incoming request (target side)
     signaling.on?.('remote-control.request', handleRCRequest);
     signaling.on?.('remote-control.response', handleRCResponse);
 
-    // RC manager events
     const unsubSession = rcManagerRef.current.on('session-started', ({ session, isTarget }) => {
       setRCSession({
         ...session,
@@ -189,191 +209,377 @@ export default function CallPanel() {
   if (!activeCall) return null;
 
   const fmt = (s) => {
-    const m = Math.floor(s / 60);
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
     const sec = String(s % 60).padStart(2, '0');
-    return `${m}:${sec}`;
+    return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${String(m).padStart(2, '0')}:${sec}`;
   };
 
   const kind = activeCall.type === 'meeting' ? 'Meeting' : activeCall.type === 'video' ? 'Video call' : 'Voice call';
   const title = activeCall.peerName || (activeCall.type === 'meeting' ? 'Meeting' : kind);
+  const totalParticipants = participantCount + 1;
 
   const hangUp = async () => {
     try {
+      // Record the call end server-side so history shows correct status/duration.
+      // Meetings are ended via their own status endpoint instead.
+      if (activeCall.type !== 'meeting' && activeCall.callId) {
+        callService.end(activeCall.callId).catch(() => {});
+      } else if (activeCall.type === 'meeting' && activeCall.callId) {
+        callService.updateMeetingStatus(activeCall.callId, 'ENDED').catch(() => {});
+      }
       await mediaService.leaveCall();
     } finally {
       useCallStore.getState().endCall();
     }
   };
 
+  const requestControl = () => {
+    const peerId = activeCall.peerId;
+    if (peerId && rcManagerRef.current) {
+      rcManagerRef.current.requestControl(peerId, 'mouse-only');
+      toast('Requesting remote control...', 'info');
+    }
+  };
+
+  const grantControl = async () => {
+    if (incomingRCRequest && rcManagerRef.current?.acceptControl) {
+      try {
+        await rcManagerRef.current.acceptControl({
+          sessionId: incomingRCRequest.sessionId,
+          controllerId: incomingRCRequest.fromUserId,
+          mode: incomingRCRequest.mode,
+          permissions: incomingRCRequest.permissions,
+        });
+        setIncomingRCRequest(null);
+      } catch (e) {
+        toast(e.message || 'Could not accept control request', 'error');
+      }
+    }
+  };
+
+  const participants = [
+    { sid: 'local', name: `${title} (You)`, isLocal: true },
+    ...tiles.map((t) => ({ sid: t.sid, name: t.name, isLocal: false }))
+  ];
+
   return (
     <>
-      <div className="fixed inset-0 z-50 flex flex-col bg-zinc-950/98 backdrop-blur-sm">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
-          <div>
-            <p className="text-lg font-semibold text-white">{title}</p>
-            <p className="text-sm text-zinc-500">
-              {connected
-                ? `${kind} · ${participantCount + 1} participant${participantCount + 1 === 1 ? '' : 's'} · ${fmt(elapsed)}`
-                : 'Connecting…'}
-            </p>
-          </div>
-          <div className="flex items-center gap-4">
-            {/* Network Quality Indicator */}
-            {connected && <NetworkQualityIndicator />}
-            {!connected && <Spinner />}
-          </div>
-        </div>
+      <div className="fixed inset-0 z-50 flex bg-background">
+        {/* Main Immersive Calling Canvas */}
+        <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+          {/* Meeting Top Bar */}
+          <header className="z-10 flex h-16 shrink-0 items-center justify-between border-b border-border bg-background/90 px-6 backdrop-blur-md">
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2">
+                <span className={`h-2.5 w-2.5 rounded-full ${connected ? 'bg-emerald-500' : 'animate-pulse bg-red-500'}`} />
+                <h2 className="text-sm font-bold tracking-tight text-foreground">{title}</h2>
+              </div>
+              <span className="h-4 w-px bg-border" />
+              <p className="font-mono text-xs text-muted-foreground">{fmt(elapsed)}</p>
+              <span className="h-4 w-px bg-border" />
+              <div className="flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] text-emerald-400">
+                <ShieldCheck size={12} />
+                {connected ? 'Secure WebRTC Direct' : 'Connecting…'}
+              </div>
+            </div>
 
-      {/* Video grid */}
-      <div className="relative min-h-0 flex-1 overflow-hidden p-4">
-        {videoOff && (
-          <div className="absolute top-4 left-4 z-10 flex items-center gap-2 rounded-xl bg-white/10 px-3 py-2 backdrop-blur">
-            <div className="relative">
-              <Avatar name={activeCall.peerName || 'You'} size={34} />
-              <span className="absolute -right-0.5 -bottom-0.5 flex h-2.5 w-2.5 items-center justify-center rounded-full bg-red-500 text-[8px]">
-                🎥
+            <div className="flex items-center gap-3">
+              {connected && <NetworkQualityIndicator />}
+              {!connected && <Spinner />}
+              <span className="rounded border border-border bg-accent px-2 py-0.5 font-mono text-[10px] text-foreground">
+                {totalParticipants} Active
               </span>
             </div>
-            <span className="text-xs text-zinc-300">Camera off</span>
-          </div>
-        )}
+          </header>
 
-        {tiles.length === 0 && !videoOff ? (
-          <div className="flex h-full flex-col items-center justify-center gap-3">
-            <Spinner />
-            <p className="text-sm text-zinc-500">
-              {connected ? 'Waiting for the other side…' : 'Establishing secure media connection…'}
-            </p>
-          </div>
-        ) : (
-          <div className="grid h-full grid-cols-1 gap-3 md:grid-cols-2">
+          {/* Participant Video Grid */}
+          <div className="grid min-h-0 flex-1 auto-rows-fr grid-cols-1 content-center gap-4 overflow-y-auto p-6 md:grid-cols-2">
             {/* Local tile */}
-            <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-zinc-900">
+            <div className={`relative aspect-video overflow-hidden rounded-xl border bg-muted shadow-2xl ${connected ? 'border-primary' : 'border-border'}`}>
               {videoOff ? (
                 <div className="flex h-full flex-col items-center justify-center gap-2">
                   <Avatar name="You" size={72} />
-                  <span className="text-xs text-zinc-500">You · camera off</span>
+                  <span className="text-xs text-muted-foreground">Camera off</span>
                 </div>
               ) : (
                 <video ref={localRef} autoPlay playsInline muted className="h-full w-full object-cover" />
               )}
-              <span className="absolute bottom-2 left-3 rounded-full bg-black/50 px-2 py-0.5 text-xs text-white">
-                You {muted ? '· muted' : ''}
-              </span>
+              <div className="absolute top-3 left-3 flex items-center gap-1.5 rounded-md border border-border bg-background/60 px-2.5 py-1 text-[11px] backdrop-blur-md">
+                <Activity size={12} className={connected ? 'animate-pulse text-primary' : 'text-muted-foreground'} />
+                <span className="font-semibold text-foreground">{title} (You)</span>
+              </div>
+              <div className="absolute right-3 bottom-3 flex items-center gap-1 rounded-md border border-border bg-background/60 p-2 backdrop-blur-md">
+                {muted ? <MicOff size={12} className="text-muted-foreground" /> : <Mic size={12} className="text-primary" />}
+                {videoOff ? <VideoOff size={12} className="text-muted-foreground" /> : <Video size={12} className="text-primary" />}
+              </div>
             </div>
+
             {/* Remote tiles */}
             {tiles.map((t) => (
-              <div key={t.sid} className="relative overflow-hidden rounded-2xl border border-white/10 bg-zinc-900">
+              <div key={t.sid} className="relative aspect-video overflow-hidden rounded-xl border border-border bg-muted shadow-lg">
                 <div
                   ref={(node) => {
                     if (node && t.element && t.element.parentNode !== node) node.appendChild(t.element);
                   }}
                   className="h-full w-full"
                 />
-                <span className="absolute bottom-2 left-3 rounded-full bg-black/50 px-2 py-0.5 text-xs text-white">
-                  {t.name}
-                </span>
+                <div className="absolute top-3 left-3 flex items-center gap-1.5 rounded-md border border-border bg-background/60 px-2.5 py-1 text-[11px] backdrop-blur-md">
+                  <span className="font-medium text-muted-foreground">{t.name}</span>
+                </div>
               </div>
             ))}
+
+            {tiles.length === 0 && connected && (
+              <div className="flex aspect-video flex-col items-center justify-center gap-3 rounded-xl border border-border bg-muted md:col-span-2">
+                <Spinner />
+                <p className="text-sm text-muted-foreground">Waiting for the other side…</p>
+              </div>
+            )}
           </div>
-        )}
+
+          {/* Floating Video Control Bar */}
+          <div className="z-10 flex shrink-0 flex-col items-center justify-between gap-4 border-t border-border bg-secondary/80 px-6 py-5 backdrop-blur-md md:flex-row">
+            {/* Left side: call info */}
+            <div className="flex items-center gap-4 text-xs text-muted-foreground">
+              <div className="flex items-center gap-2">
+                <Video size={18} className="text-foreground" />
+                <div>
+                  <p className="font-mono text-[10px] text-muted-foreground uppercase">Call Type</p>
+                  <p className="font-medium text-foreground">{kind}</p>
+                </div>
+              </div>
+              <span className="h-6 w-px bg-border" />
+              <div className="flex items-center gap-2">
+                <Monitor size={18} className="text-foreground" />
+                <div>
+                  <p className="font-mono text-[10px] text-muted-foreground uppercase">Screen Share</p>
+                  <p className="font-medium text-foreground">{screenShare ? 'Active' : 'Off'}</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Center: Call Actions */}
+            <div className="relative flex items-center gap-3">
+              <button
+                onClick={async () => {
+                  const m = await mediaService.toggleMute();
+                  toast(m ? 'You are muted' : 'Microphone on', 'info');
+                }}
+                className={`flex h-12 w-12 items-center justify-center rounded-full transition-all duration-200 ${
+                  muted ? 'bg-destructive text-destructive-foreground' : 'bg-accent text-foreground hover:bg-zinc-800'
+                }`}
+                title={muted ? 'Unmute Microphone' : 'Mute Microphone'}
+              >
+                {muted ? <MicOff size={20} /> : <Mic size={20} />}
+              </button>
+              {activeCall.type !== 'audio' && (
+                <button
+                  onClick={() => mediaService.toggleVideo()}
+                  className={`flex h-12 w-12 items-center justify-center rounded-full transition-all duration-200 ${
+                    videoOff ? 'bg-destructive text-destructive-foreground' : 'bg-accent text-foreground hover:bg-zinc-800'
+                  }`}
+                  title={videoOff ? 'Start Video' : 'Stop Video'}
+                >
+                  {videoOff ? <VideoOff size={20} /> : <Video size={20} />}
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  if (screenShare) {
+                    mediaService.toggleScreenShare();
+                    toast('Screen share stopped', 'info');
+                  } else {
+                    useCallStore.getState().setShowScreenShareControls(true);
+                  }
+                }}
+                className={`flex h-12 w-12 items-center justify-center rounded-full transition-all duration-200 ${
+                  screenShare ? 'bg-primary text-primary-foreground' : 'bg-accent text-foreground hover:bg-zinc-800'
+                }`}
+                title={screenShare ? 'Stop sharing' : 'Share Screen'}
+              >
+                <Monitor size={20} />
+              </button>
+              {/* Remote Control */}
+              {activeCall.type !== 'audio' && screenShare && (
+                <button
+                  onClick={() => {
+                    if (rcSession?.isController || rcSession?.isTarget) {
+                      rcManagerRef.current?.stopControl();
+                    } else {
+                      requestControl();
+                    }
+                  }}
+                  className={`flex h-12 w-12 items-center justify-center rounded-full transition-all duration-200 ${
+                    rcSession ? 'bg-primary text-primary-foreground' : 'bg-accent text-foreground hover:bg-zinc-800'
+                  }`}
+                  title={rcSession ? 'Stop remote control' : 'Request remote control'}
+                >
+                  <MonitorCog size={20} />
+                </button>
+              )}
+              <button
+                onClick={async () => {
+                  setShowDevices((v) => !v);
+                  try {
+                    setDevices(await mediaService.listMediaDevices());
+                  } catch {
+                    /* device enumeration unavailable */
+                  }
+                }}
+                className={`flex h-12 w-12 items-center justify-center rounded-full transition-all duration-200 ${
+                  showDevices ? 'bg-primary text-primary-foreground' : 'bg-accent text-foreground hover:bg-zinc-800'
+                }`}
+                title="Audio & video devices"
+              >
+                <SlidersHorizontal size={20} />
+              </button>
+              <button
+                onClick={() => useCallStore.getState().setShowScreenShareControls(true)}
+                className="flex h-12 w-12 items-center justify-center rounded-full bg-accent text-foreground transition-all duration-200 hover:bg-zinc-800"
+                title="Call options"
+              >
+                <Settings2 size={20} />
+              </button>
+              <button
+                onClick={hangUp}
+                className="flex h-12 w-14 items-center justify-center rounded-full bg-destructive text-destructive-foreground transition-all duration-200 hover:opacity-90"
+                title="End Call"
+              >
+                <PhoneOff size={22} />
+              </button>
+
+              {/* Device picker popover */}
+              {showDevices && (
+                <div className="absolute bottom-16 left-1/2 z-30 w-64 -translate-x-1/2 space-y-3 rounded-xl border border-border bg-card p-4 shadow-2xl">
+                  {[
+                    { kind: 'audioinput', label: 'Microphone' },
+                    { kind: 'videoinput', label: 'Camera' },
+                    { kind: 'audiooutput', label: 'Speaker' }
+                  ].map(({ kind, label }) => (
+                    <label key={kind} className="block">
+                      <span className="mb-1 block font-mono text-[9px] tracking-wider text-muted-foreground uppercase">{label}</span>
+                      <select
+                        defaultValue=""
+                        onChange={(e) => {
+                          if (e.target.value) mediaService.switchDevice(kind, e.target.value);
+                          e.target.value = '';
+                        }}
+                        className="w-full rounded-md border border-border bg-input px-2 py-1.5 text-[11px] text-foreground focus:ring-1 focus:ring-ring focus:outline-none"
+                      >
+                        <option value="">Default device</option>
+                        {devices[kind].map((d, i) => (
+                          <option key={d.deviceId || i} value={d.deviceId}>
+                            {d.label || `${label} ${i + 1}`}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ))}
+                  {devices.audioinput.length === 0 && (
+                    <p className="text-[10px] text-muted-foreground">No devices found — check browser permissions.</p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Right side: Connection Status */}
+            <div className="flex items-center gap-3">
+              <div className="text-right">
+                <p className="font-mono text-[10px] text-muted-foreground uppercase">Participants</p>
+                <p className="text-xs font-bold text-foreground">{totalParticipants}</p>
+              </div>
+              <span className={`h-2 w-2 rounded-full ${connected ? 'bg-emerald-500' : 'animate-pulse bg-amber-500'}`} />
+            </div>
+          </div>
+        </main>
+
+        {/* Right Panel: Participants & Remote Control */}
+        <aside className="hidden w-80 shrink-0 flex-col border-l border-border bg-secondary lg:flex">
+          <div className="flex items-center justify-between border-b border-border p-4">
+            <h3 className="font-heading text-xs font-bold tracking-wider text-muted-foreground uppercase">
+              Meeting Panel
+            </h3>
+            <span className="rounded border border-border bg-accent px-2 py-0.5 font-mono text-[10px] text-foreground">
+              {totalParticipants} Active
+            </span>
+          </div>
+
+          <div className="flex-1 space-y-6 overflow-y-auto p-4">
+            {/* Participants List */}
+            <div className="space-y-3">
+              <h4 className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                <span>Participants</span>
+              </h4>
+              <div className="space-y-2">
+                {participants.map((p) => (
+                  <div key={p.sid} className="flex items-center justify-between rounded border border-border bg-background p-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Avatar name={p.name} size={24} />
+                      <p className="truncate text-xs font-medium text-foreground">{p.name}</p>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-muted-foreground">
+                      {p.isLocal ? (
+                        <>
+                          {muted ? <MicOff size={12} className="text-muted-foreground" /> : <Mic size={12} className="text-foreground" />}
+                          {videoOff ? <VideoOff size={12} className="text-muted-foreground" /> : <Video size={12} className="text-foreground" />}
+                        </>
+                      ) : (
+                        <>
+                          <Mic size={12} className="text-foreground" />
+                          <Video size={12} className="text-foreground" />
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Remote Desk Control */}
+            {activeCall.type !== 'audio' && screenShare && (
+              <div className="space-y-2 rounded border border-border bg-accent p-3">
+                <h4 className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                  <Monitor size={14} className="text-primary" />
+                  <span>Remote Desk Control</span>
+                </h4>
+                <p className="text-[10px] leading-relaxed text-accent-foreground">
+                  Request or grant interactive control of the shared workspace with secure sandbox
+                  permissions.
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    onClick={requestControl}
+                    disabled={!!rcSession || !!incomingRCRequest}
+                    className="flex-1 rounded border border-border bg-zinc-800 px-2 py-1.5 text-[10px] font-semibold text-foreground transition-colors hover:bg-zinc-700 disabled:opacity-40"
+                  >
+                    Request Control
+                  </button>
+                  <button
+                    onClick={grantControl}
+                    disabled={!incomingRCRequest}
+                    className="flex-1 rounded bg-primary px-2 py-1.5 text-[10px] font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+                  >
+                    {incomingRCRequest ? 'Grant Control' : 'No Pending Request'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </aside>
       </div>
 
-      {/* Controls */}
-      <div className="flex items-center justify-center gap-3 border-t border-white/10 px-6 py-5">
-        <ControlButton
-          label={muted ? 'Unmute' : 'Mute'}
-          icon={muted ? '🔇' : '🎙️'}
-          active={!muted}
-          danger={muted}
-          onClick={async () => {
-            const m = await mediaService.toggleMute();
-            toast(m ? 'You are muted' : 'Microphone on', 'info');
-          }}
-        />
-        {activeCall.type !== 'audio' && (
-          <ControlButton
-            label={videoOff ? 'Camera on' : 'Camera off'}
-            icon={videoOff ? '🚫' : '🎥'}
-            active={!videoOff}
-            danger={videoOff}
-            onClick={() => mediaService.toggleVideo()}
-          />
-        )}
-        <ControlButton
-          label={screenShare ? 'Stop sharing' : 'Share screen'}
-          icon={screenShare ? '🖥️' : '📊'}
-          active={screenShare}
-          onClick={() => {
-            if (screenShare) {
-              mediaService.toggleScreenShare();
-              toast('Screen share stopped', 'info');
-            } else {
-              useCallStore.getState().setShowScreenShareControls(true);
-            }
-          }}
-        />
-        {/* Remote Control Button */}
-        {activeCall.type !== 'audio' && screenShare && (
-          <ControlButton
-            label={rcSession?.isController ? 'Stop Control' : rcSession?.isTarget ? 'Revoke Control' : 'Remote Control'}
-            icon={rcSession ? '🎮' : '🎮'}
-            active={!!rcSession}
-            danger={rcSession?.isTarget}
-            onClick={() => {
-              if (rcSession?.isController) {
-                rcManagerRef.current?.stopControl();
-              } else if (rcSession?.isTarget) {
-                rcManagerRef.current?.stopControl();
-              } else {
-                // Request control of peer's screen
-                const peerId = activeCall.peerId;
-                if (peerId && rcManagerRef.current) {
-                  rcManagerRef.current.requestControl(peerId, 'mouse-only');
-                  toast('Requesting remote control...', 'info');
-                }
-              }
-            }}
-          />
-        )}
-        <button
-          onClick={hangUp}
-          className="flex h-14 w-14 items-center justify-center rounded-full bg-red-600 text-xl text-white shadow-lg transition-all hover:bg-red-500 active:scale-95"
-          title="End call"
-        >
-          📞
-        </button>
-      </div>
-    </div>
-    <ScreenShareModal />
-    <RemoteControlIndicator
-      session={rcSession}
-      onRevoke={() => rcManagerRef.current?.stopControl()}
-      onChangeMode={(mode) => {
-        // Send mode change via signaling
-        if (rcManagerRef.current?.session) {
-          // This would need signaling support
-          toast(`Mode changed to ${mode}`, 'info');
-        }
-      }}
-    />
-    <RemoteControlRequestModal />
-  </>
-  );
-}
-
-function ControlButton({ label, icon, active, danger, onClick }) {
-  return (
-    <button
-      onClick={onClick}
-      title={label}
-      className={`flex h-14 w-14 items-center justify-center rounded-full text-xl transition-all active:scale-95 ${
-        danger ? 'bg-red-600/90 text-white hover:bg-red-500' : active ? 'bg-white/15 text-white hover:bg-white/25' : 'bg-white/10 text-zinc-300 hover:bg-white/20'
-      }`}
-    >
-      {icon}
-      <span className="sr-only">{label}</span>
-    </button>
+      <ScreenShareModal />
+      <RemoteControlIndicator
+        session={rcSession}
+        onRevoke={() => rcManagerRef.current?.stopControl()}
+        onChangeMode={(mode) => {
+          if (rcManagerRef.current?.session) {
+            toast(`Mode changed to ${mode}`, 'info');
+          }
+        }}
+      />
+      <RemoteControlRequestModal />
+    </>
   );
 }

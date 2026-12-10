@@ -101,7 +101,7 @@ export default function RemoteControlRequestModal() {
                   onClick={() => setSelectedMode(value)}
                   className={`w-full flex items-center gap-3 p-3 rounded-xl border transition-all ${
                     selectedMode === value
-                      ? 'border-brand-500 bg-brand-500/10 text-white'
+                      ? 'border-primary/40 bg-primary/10 text-foreground'
                       : 'border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10'
                   }`}
                 >
@@ -116,7 +116,7 @@ export default function RemoteControlRequestModal() {
                       {perms.fileTransfer && <span className="px-1.5 py-0.5 text-[10px] bg-orange-500/20 text-orange-400 rounded">Files</span>}
                     </div>
                   </div>
-                  {selectedMode === value && <span className="text-brand-400">✓</span>}
+                  {selectedMode === value && <span className="text-primary">✓</span>}
                 </button>
               );
             })}
@@ -133,7 +133,7 @@ export default function RemoteControlRequestModal() {
           </button>
           <button
             onClick={handleAccept}
-            className="flex-1 px-4 py-3 rounded-xl bg-brand-600 text-white font-medium hover:bg-brand-500 transition-colors"
+            className="flex-1 px-4 py-3 rounded-xl bg-primary text-primary-foreground font-medium hover:opacity-90 transition-colors"
           >
             Allow
           </button>

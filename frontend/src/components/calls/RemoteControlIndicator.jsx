@@ -53,7 +53,7 @@ export default function RemoteControlIndicator({ session, onRevoke, onChangeMode
               <select
                 value={session.mode}
                 onChange={(e) => onChangeMode(e.target.value)}
-                className="px-2 py-1 rounded-lg bg-white/5 border border-white/10 text-white text-xs focus:outline-none focus:ring-1 focus:ring-brand-500"
+                className="px-2 py-1 rounded-lg bg-white/5 border border-white/10 text-white text-xs focus:outline-none focus:ring-1 focus:ring-ring"
               >
                 {Object.entries(RemoteControlMode).map(([key, value]) => (
                   <option key={value} value={value}>

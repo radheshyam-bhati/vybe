@@ -27,7 +27,7 @@ export default function ScreenShareModal() {
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm" onClick={() => setShow(false)}>
-      <div className="w-full max-w-md mx-4 max-h-[90vh] overflow-y-auto bg-zinc-950 rounded-2xl border border-white/10 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+      <div className="mx-4 max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-border bg-card shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <ScreenShareControls onClose={() => setShow(false)} />
       </div>
     </div>,

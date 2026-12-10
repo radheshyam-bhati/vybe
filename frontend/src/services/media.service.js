@@ -26,33 +26,19 @@ let activeKind = null; // 'audio' | 'video' | 'meeting'
 let listeners = new Set();
 let qualityMonitorInterval = null;
 let currentNetworkQuality = null;
+let lastAdaptedTier = null;
 
-// Opus configuration optimized for poor networks
-const OPUS_CONFIG = {
-  // Bitrate settings (bps)
-  bitrate: 24000,           // Target 24 kbps (excellent voice quality)
-  maxBitrate: 32000,        // Cap at 32 kbps
-  minBitrate: 6000,         // Floor at 6 kbps
+const CONNECT_TIMEOUT_MS = 20_000;
 
-  // Resilience features
-  complexity: 10,           // Max CPU for best compression (0-10)
-  packetLossPct: 15,        // Expect up to 15% packet loss
-  useInbandFec: true,       // CRITICAL: In-band FEC for loss recovery
-  useDtx: true,             // Discontinuous Transmission (silence suppression)
-  maxPlaybackRate: 48000,   // Full-band audio
-  channels: 1,              // Mono for calls (saves bandwidth)
-
-  // Advanced
-  ptime: 20,                // Packet time (ms)
-  maxAverageBitrate: 32000, // Max average bitrate
-};
-
-// Video simulcast layers (auto-switched based on bandwidth)
-const VIDEO_LAYERS = [
-  { rid: 'q', scaleFactor: 0.25, maxBitrate: 150000, maxFps: 15 },   // Low: 180p @ 15fps
-  { rid: 'h', scaleFactor: 0.5,  maxBitrate: 500000, maxFps: 24 },   // Medium: 360p @ 24fps
-  { rid: 'f', scaleFactor: 1.0,  maxBitrate: 2500000, maxFps: 30 },  // High: 720p @ 30fps
-];
+function withTimeout(promise, ms, message) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    promise.then(
+      (val) => { clearTimeout(timer); resolve(val); },
+      (err) => { clearTimeout(timer); reject(err); }
+    );
+  });
+}
 
 async function lkModule() {
   if (!lk) lk = await import('livekit-client');
@@ -76,6 +62,7 @@ function clearRoomState() {
   screenShareEnabled = false;
   activeKind = null;
   currentNetworkQuality = null;
+  lastAdaptedTier = null;
   stopQualityMonitoring();
 }
 
@@ -112,7 +99,10 @@ export async function joinCall(callId, opts = {}) {
  * @param {{ title?: string }} [opts]
  */
 export async function joinMeetingRoom(roomName, opts = {}) {
-  const res = await apiPost('/api/meetings/room-token', { room: roomName });
+  const res = await apiPost('/api/meetings/room-token', {
+    room: roomName,
+    joinToken: opts.joinToken
+  });
   const data = res?.data || res;
   if (!data?.token) {
     throw new Error(res?.message || 'Could not join the meeting');
@@ -126,33 +116,34 @@ async function joinRoom(url, token, { kind, publishAudio, publishVideo }) {
     throw new Error('Already in a call');
   }
 
-  const { Room, RoomEvent, Track } = await lkModule();
+  const { Room, RoomEvent, AudioPresets, VideoPresets } = await lkModule();
   const r = new Room({
     adaptiveStream: true,
     dynacast: true,
     disconnectOnPageLeave: false,
-    // Audio capture defaults with Opus resilience config
     audioCaptureDefaults: {
-      red: true,              // Redundant Audio Data (RFC 2198)
-      fec: true,              // Forward Error Correction (RFC 5109)
-      dtx: true,              // Discontinuous Transmission
-      maxBitrate: OPUS_CONFIG.maxBitrate,
-      // Opus-specific options (passed via constraints)
-      opus: OPUS_CONFIG,
+      autoGainControl: true,
+      echoCancellation: true,
+      noiseSuppression: true,
+      voiceIsolation: true,
+      channelCount: 1,
+      sampleRate: 48_000,
     },
-    // Video capture defaults with simulcast
     videoCaptureDefaults: {
-      simulcast: true,
-      codec: 'vp9',           // VP9 better than VP8 at low bitrates
-      maxBitrate: VIDEO_LAYERS[2].maxBitrate,
-      maxFps: VIDEO_LAYERS[2].maxFps,
+      resolution: VideoPresets.h2160.resolution,
+      frameRate: 30,
     },
-    // Screen share defaults
-    screenShareCaptureDefaults: {
+    publishDefaults: {
+      audioPreset: AudioPresets.music,
+      dtx: false,               // Keep speech crisp without clipping first syllables
+      red: true,                // Redundant Audio Data (RFC 2198) for packet-loss recovery
       simulcast: true,
-      codec: 'vp9',
-      maxBitrate: 3000000,
-      maxFps: 15,             // Lower fps for screen share clarity on poor networks
+      videoCodec: 'vp8',
+      backupCodec: true,
+      videoEncoding: VideoPresets.h2160.encoding,
+      videoSimulcastLayers: [VideoPresets.h360, VideoPresets.h720, VideoPresets.h1080],
+      screenShareEncoding: { maxBitrate: 3_000_000, maxFramerate: 15 },
+      degradationPreference: 'balanced',
     },
   });
 
@@ -165,22 +156,38 @@ async function joinRoom(url, token, { kind, publishAudio, publishVideo }) {
     track.detach();
     emit('track-unsubscribed', { track });
   });
-  r.on(RoomEvent.ParticipantConnected, (p) => emit('participant-connected', p));
-  r.on(RoomEvent.ParticipantDisconnected, (p) => emit('participant-disconnected', p));
-  r.on(RoomEvent.ParticipantCountChanged, () => emit('count-changed', r.participants.size));
+  r.on(RoomEvent.ParticipantConnected, (p) => {
+    emit('participant-connected', p);
+    emit('count-changed', r.remoteParticipants.size);
+  });
+  r.on(RoomEvent.ParticipantDisconnected, (p) => {
+    emit('participant-disconnected', p);
+    emit('count-changed', r.remoteParticipants.size);
+  });
+  r.on(RoomEvent.Reconnecting, () => {
+    emit('reconnecting', {});
+  });
+  r.on(RoomEvent.Reconnected, () => {
+    emit('reconnected', {});
+  });
   r.on(RoomEvent.Disconnected, () => {
     emit('disconnected', {});
     clearRoomState();
   });
 
-  // Connection quality events (LiveKit provides this)
-  r.on(RoomEvent.ConnectionQualityChanged, (quality) => {
+  // Connection quality events (filter to local participant)
+  r.on(RoomEvent.ConnectionQualityChanged, (quality, participant) => {
+    if (participant && !participant.isLocal) return;
     const mapped = mapConnectionQuality(quality);
     currentNetworkQuality = mapped;
     emit('connection-quality', mapped);
   });
 
-  await r.connect(url, token);
+  await withTimeout(
+    r.connect(url, token),
+    CONNECT_TIMEOUT_MS,
+    'Connection to media server timed out. Check your network and try again.'
+  );
   activeKind = kind;
 
   // Connect signaling WebSocket for custom events (remote control, etc.)
@@ -254,12 +261,21 @@ function stopQualityMonitoring() {
 }
 
 /**
- * Get WebRTC connection statistics
+ * Get WebRTC connection statistics from LiveKit's publisher/subscriber peer connections.
  */
 async function getConnectionStats(roomInstance) {
-  const { RTCStatsReport } = await lkModule();
-  // LiveKit's Room has getStats() method
-  return await roomInstance.getStats();
+  const merged = new Map();
+  const pcManager = roomInstance?.engine?.pcManager;
+  const pcs = [pcManager?.publisher, pcManager?.subscriber].filter(Boolean);
+  for (const pc of pcs) {
+    if (typeof pc.getStats === 'function') {
+      const report = await pc.getStats().catch(() => null);
+      if (report) {
+        report.forEach((value, key) => merged.set(key, value));
+      }
+    }
+  }
+  return merged;
 }
 
 /**
@@ -338,26 +354,47 @@ function calculateMOS(rtt, jitter, packetLoss) {
 }
 
 /**
- * Calculate target simulcast layer based on available bandwidth
+ * Calculate target video quality tier based on available bandwidth (bps).
+ * 0 = 360p (slow), 1 = 720p (fair), 2 = 1080p (good), 3 = 4K 2160p (high).
  */
 function calculateTargetLayer(availableBitrateBps) {
+  if (!availableBitrateBps || availableBitrateBps <= 0) return 2; // default 1080p before BWE warms up
   const kbps = availableBitrateBps / 1000;
-  if (kbps < 300) return 0;      // Low
-  if (kbps < 800) return 1;      // Medium
-  return 2;                       // High
+  if (kbps < 400) return 0;       // Low: 360p
+  if (kbps < 1200) return 1;      // Medium: 720p
+  if (kbps < 4000) return 2;      // High: 1080p
+  return 3;                       // Ultra: 4K (2160p)
 }
 
+const LAYER_LIMITS = [
+  { maxBitrate: 400_000, scaleResolutionDownBy: 4 },   // 0: 360p
+  { maxBitrate: 1_500_000, scaleResolutionDownBy: 2 }, // 1: 720p
+  { maxBitrate: 3_500_000, scaleResolutionDownBy: 1.5 }, // 2: 1080p
+  { maxBitrate: 8_000_000, scaleResolutionDownBy: 1 }, // 3: 4K (2160p)
+];
+
 /**
- * Adapt video simulcast layer
+ * Dynamically adapt local camera publisher encoding to match network bandwidth.
  */
 async function adaptVideoLayer(targetLayer) {
-  if (!room) return;
+  if (!room || targetLayer === lastAdaptedTier) return;
   try {
     const videoPub = room.localParticipant.getTrackPublication('camera');
-    if (videoPub?.track?.setSimulcastLayer) {
-      await videoPub.track.setSimulcastLayer(targetLayer);
-      console.log(`[Media] Switched to simulcast layer ${targetLayer}`);
+    const sender = videoPub?.track?.sender;
+    if (!sender || typeof sender.getParameters !== 'function') return;
+
+    const params = sender.getParameters();
+    if (!params?.encodings?.length) return;
+
+    const limit = LAYER_LIMITS[targetLayer] || LAYER_LIMITS[2];
+    // On simulcast, the highest encoding layer is the last active one (or single encoding when non-simulcast)
+    const topIdx = params.encodings.length - 1;
+    params.encodings[topIdx].maxBitrate = limit.maxBitrate;
+    if (params.encodings.length === 1) {
+      params.encodings[0].scaleResolutionDownBy = limit.scaleResolutionDownBy;
     }
+    await sender.setParameters(params);
+    lastAdaptedTier = targetLayer;
   } catch (e) {
     console.warn('[Media] Failed to adapt video layer:', e);
   }
@@ -438,16 +475,16 @@ export async function toggleScreenShare() {
     await room.localParticipant.setScreenShareEnabled(false).catch(() => {});
     screenShareEnabled = false;
   } else {
-    await room.localParticipant.setScreenShareEnabled(true, {
-      codec: 'vp9',
-      simulcast: true,
-      maxBitrate: 3000000,
-      maxFps: 15,
-    }).catch((e) => {
+    try {
+      await room.localParticipant.setScreenShareEnabled(true, {
+        audio: true,
+      });
+      screenShareEnabled = true;
+    } catch (e) {
       console.warn('[Media] screen share failed:', e);
       useUiStore.getState().toast('Screen sharing is not available', 'error');
-    });
-    screenShareEnabled = true;
+      screenShareEnabled = false;
+    }
   }
   useCallStore.getState().setScreenShare(screenShareEnabled);
   return screenShareEnabled;
@@ -462,6 +499,31 @@ export function onMediaEvent(fn) {
   return () => listeners.delete(fn);
 }
 
+/**
+ * Enumerate available media devices (mic, camera, speaker).
+ */
+export async function listMediaDevices() {
+  const devices = await navigator.mediaDevices.enumerateDevices();
+  return {
+    audioinput: devices.filter((d) => d.kind === 'audioinput'),
+    videoinput: devices.filter((d) => d.kind === 'videoinput'),
+    audiooutput: devices.filter((d) => d.kind === 'audiooutput')
+  };
+}
+
+/**
+ * Switch the active capture/playback device mid-call.
+ * @param {'audioinput'|'videoinput'|'audiooutput'} kind
+ * @param {string} deviceId
+ */
+export async function switchDevice(kind, deviceId) {
+  if (!room || !deviceId) return;
+  await room.switchActiveDevice(kind, deviceId, true).catch((e) => {
+    console.warn('[Media] device switch failed:', e);
+    useUiStore.getState().toast('Could not switch device', 'error');
+  });
+}
+
 export const mediaService = {
   joinCall,
   joinMeetingRoom,
@@ -473,6 +535,8 @@ export const mediaService = {
   toggleMute,
   toggleVideo,
   toggleScreenShare,
+  listMediaDevices,
+  switchDevice,
   getNetworkQuality,
   onMediaEvent,
   getSignaling: () => signalingService

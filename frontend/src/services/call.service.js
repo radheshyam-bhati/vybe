@@ -19,7 +19,22 @@ export const callService = {
   listMeetings: () => apiGet('/api/meetings'),
 
   updateMeetingStatus: (meetingId, status) =>
-    apiPatch(`/api/meetings/${meetingId}/status`, { status })
+    apiPatch(`/api/meetings/${meetingId}/status`, { status }),
+
+  getMeeting: (id) => apiGet(`/api/meetings/${id}`),
+
+  // Resolve a public /meeting/<token> invite link (requires auth).
+  resolveMeetingLink: (token) => apiGet(`/api/meetings/join/${encodeURIComponent(token)}`),
+
+  // Email a meeting invitation to an arbitrary address.
+  inviteMeetingEmail: (meetingId, email) =>
+    apiPost(`/api/meetings/${meetingId}/invite-email`, { email }),
+
+  // Mint a LiveKit access token for a meeting-* media room.
+  roomToken: (room) => apiPost('/api/meetings/room-token', { room }),
+
+  // Refresh a call's media token (callId-scoped endpoint).
+  callToken: (callId) => apiPost(`/api/calls/${callId}/token`, {})
 };
 
 export default callService;
