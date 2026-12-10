@@ -73,7 +73,12 @@ export default function CallPanel() {
         tilesRef.current.set(sid, payload.element);
         setTiles((prev) => {
           const exists = prev.some((t) => t.sid === sid);
-          const tile = { sid, name: p?.name || p?.identity || 'Participant', element: payload.element };
+          const tile = {
+            sid,
+            identity: p?.identity,
+            name: p?.name || p?.identity || 'Participant',
+            element: payload.element,
+          };
           return exists ? prev.map((t) => (t.sid === sid ? tile : t)) : [...prev, tile];
         });
       }
@@ -234,28 +239,52 @@ export default function CallPanel() {
     }
   };
 
-  const requestControl = () => {
-    const peerId = activeCall.peerId;
-    if (peerId && rcManagerRef.current) {
-      rcManagerRef.current.requestControl(peerId, 'mouse-only');
-      toast('Requesting remote control...', 'info');
+  const requestControl = async () => {
+    const remoteList = Array.from(mediaService.getRoom()?.remoteParticipants?.values() || []);
+    const peerId =
+      tiles[0]?.identity ||
+      remoteList[0]?.identity ||
+      activeCall.peerId;
+    if (!peerId) {
+      toast('Wait for the other participant to join before requesting control', 'info');
+      return;
+    }
+    if (!rcManagerRef.current) {
+      toast('Call connection is still initializing', 'info');
+      return;
+    }
+    toast('Requesting remote control...', 'info');
+    try {
+      await rcManagerRef.current.requestControl(peerId, 'mouse-only');
+    } catch (e) {
+      toast(e?.message || 'Remote control request was not accepted', 'warning');
     }
   };
 
-  const grantControl = async () => {
-    if (incomingRCRequest && rcManagerRef.current?.acceptControl) {
+  const grantControl = async (override = null) => {
+    const req = override || incomingRCRequest;
+    if (req && rcManagerRef.current?.acceptControl) {
       try {
         await rcManagerRef.current.acceptControl({
-          sessionId: incomingRCRequest.sessionId,
-          controllerId: incomingRCRequest.fromUserId,
-          mode: incomingRCRequest.mode,
-          permissions: incomingRCRequest.permissions,
+          sessionId: req.sessionId,
+          controllerId: req.fromUserId,
+          mode: req.mode,
+          permissions: req.permissions,
         });
         setIncomingRCRequest(null);
+        toast('Remote control granted', 'success');
       } catch (e) {
         toast(e.message || 'Could not accept control request', 'error');
       }
     }
+  };
+
+  const denyControl = (req) => {
+    if (req) {
+      const signaling = mediaService.getSignaling?.() || window.vybeSignaling;
+      signaling?.sendRemoteControlDeny?.(req.fromUserId, req.sessionId, 'Denied by user');
+    }
+    setIncomingRCRequest(null);
   };
 
   const participants = [
@@ -401,7 +430,7 @@ export default function CallPanel() {
                 <Monitor size={20} />
               </button>
               {/* Remote Control */}
-              {activeCall.type !== 'audio' && screenShare && (
+              {activeCall.type !== 'audio' && (
                 <button
                   onClick={() => {
                     if (rcSession?.isController || rcSession?.isTarget) {
@@ -537,7 +566,7 @@ export default function CallPanel() {
             </div>
 
             {/* Remote Desk Control */}
-            {activeCall.type !== 'audio' && screenShare && (
+            {activeCall.type !== 'audio' && (
               <div className="space-y-2 rounded border border-border bg-accent p-3">
                 <h4 className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
                   <Monitor size={14} className="text-primary" />
@@ -579,7 +608,7 @@ export default function CallPanel() {
           }
         }}
       />
-      <RemoteControlRequestModal />
+      <RemoteControlRequestModal onAccept={grantControl} onDeny={denyControl} />
     </>
   );
 }

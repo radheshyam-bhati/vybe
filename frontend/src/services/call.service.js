@@ -16,6 +16,9 @@ export const callService = {
   createMeeting: (title, startTime, conversationId) =>
     apiPost('/api/meetings', { title, startTime, conversationId }),
 
+  updateMeeting: (meetingId, { title, startTime }) =>
+    apiPatch(`/api/meetings/${meetingId}`, { title, startTime }),
+
   listMeetings: () => apiGet('/api/meetings'),
 
   updateMeetingStatus: (meetingId, status) =>

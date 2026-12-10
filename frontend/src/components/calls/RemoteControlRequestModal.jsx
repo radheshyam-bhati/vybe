@@ -1,16 +1,25 @@
 import { useState, useEffect } from 'react';
+import { Gamepad2, MousePointer, Eye, Pencil, Mic, Check } from 'lucide-react';
 import { useCallStore } from '../../store/callStore.js';
 import { MODE_INFO, RemoteControlMode, MODE_PERMISSIONS } from '../../services/remoteControl.service.js';
+import { signalingService } from '../../services/signaling.service.js';
 import { createPortal } from 'react-dom';
+
+const MODE_ICONS = {
+  [RemoteControlMode.FULL]: Gamepad2,
+  [RemoteControlMode.MOUSE_ONLY]: MousePointer,
+  [RemoteControlMode.VIEW_ONLY]: Eye,
+  [RemoteControlMode.ANNOTATE]: Pencil,
+  [RemoteControlMode.PRESENTER]: Mic,
+};
 
 /**
  * Modal for incoming remote control requests
  * Shows permission details and allows accept/deny
  */
-export default function RemoteControlRequestModal() {
+export default function RemoteControlRequestModal({ onAccept, onDeny }) {
   const incomingRequest = useCallStore((s) => s.incomingRemoteControlRequest);
   const setIncomingRequest = useCallStore((s) => s.setIncomingRemoteControlRequest);
-  const { remoteControl } = useCallStore(); // We'll add this to store
 
   const [selectedMode, setSelectedMode] = useState(RemoteControlMode.MOUSE_ONLY);
   const [countdown, setCountdown] = useState(30);
@@ -33,28 +42,37 @@ export default function RemoteControlRequestModal() {
   }, [incomingRequest]);
 
   const handleAccept = () => {
-    if (incomingRequest && remoteControl?.acceptControl) {
-      remoteControl.acceptControl({
+    if (incomingRequest && onAccept) {
+      onAccept({
         ...incomingRequest,
         mode: selectedMode,
         permissions: MODE_PERMISSIONS[selectedMode],
       });
+    } else {
+      setIncomingRequest(null);
     }
-    setIncomingRequest(null);
   };
 
   const handleDeny = () => {
-    if (incomingRequest) {
-      // Send deny via signaling
-      // This would be handled by the remoteControl service
+    if (incomingRequest && onDeny) {
+      onDeny(incomingRequest);
+    } else if (incomingRequest) {
+      signalingService.sendRemoteControlDeny(
+        incomingRequest.fromUserId,
+        incomingRequest.sessionId,
+        'Denied by user'
+      );
+      setIncomingRequest(null);
+    } else {
+      setIncomingRequest(null);
     }
-    setIncomingRequest(null);
   };
 
   if (!incomingRequest) return null;
 
   const { fromName, mode: requestedMode } = incomingRequest;
   const requestedInfo = MODE_INFO[requestedMode] || MODE_INFO[RemoteControlMode.FULL];
+  const RequestedIcon = MODE_ICONS[requestedMode] || Gamepad2;
 
   return createPortal(
     <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/90 backdrop-blur-sm" onClick={handleDeny}>
@@ -62,8 +80,8 @@ export default function RemoteControlRequestModal() {
         {/* Header */}
         <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-xl bg-zinc-900 border border-white/10 flex items-center justify-center text-2xl">
-              🎮
+            <div className="w-12 h-12 rounded-xl bg-zinc-900 border border-white/10 flex items-center justify-center">
+              <Gamepad2 className="h-6 w-6 text-primary" />
             </div>
             <div>
               <p className="text-lg font-semibold text-white">Remote Control Request</p>
@@ -80,7 +98,9 @@ export default function RemoteControlRequestModal() {
         <div className="px-6 py-4 border-b border-white/10 bg-white/5">
           <p className="text-xs text-zinc-500 uppercase tracking-wider mb-2">Requested Access</p>
           <div className="flex items-center gap-3 p-3 rounded-xl bg-zinc-900 border border-white/10">
-            <span className="text-3xl">{requestedInfo.icon}</span>
+            <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center shrink-0">
+              <RequestedIcon className="h-5 w-5 text-zinc-200" />
+            </div>
             <div>
               <p className="font-medium text-white">{requestedInfo.label}</p>
               <p className="text-sm text-zinc-400">{requestedInfo.description}</p>
@@ -95,6 +115,7 @@ export default function RemoteControlRequestModal() {
             {Object.entries(RemoteControlMode).map(([key, value]) => {
               const info = MODE_INFO[value];
               const perms = MODE_PERMISSIONS[value];
+              const ModeIcon = MODE_ICONS[value] || Gamepad2;
               return (
                 <button
                   key={value}
@@ -105,7 +126,9 @@ export default function RemoteControlRequestModal() {
                       : 'border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10'
                   }`}
                 >
-                  <span className="text-2xl">{info.icon}</span>
+                  <div className="w-9 h-9 rounded-lg bg-white/5 flex items-center justify-center shrink-0">
+                    <ModeIcon className="h-4.5 w-4.5 text-zinc-200" />
+                  </div>
                   <div className="flex-1 text-left min-w-0">
                     <p className="font-medium truncate">{info.label}</p>
                     <p className="text-xs text-zinc-500 truncate">{info.description}</p>
@@ -116,7 +139,7 @@ export default function RemoteControlRequestModal() {
                       {perms.fileTransfer && <span className="px-1.5 py-0.5 text-[10px] bg-orange-500/20 text-orange-400 rounded">Files</span>}
                     </div>
                   </div>
-                  {selectedMode === value && <span className="text-primary">✓</span>}
+                  {selectedMode === value && <Check className="h-4 w-4 text-primary shrink-0" />}
                 </button>
               );
             })}

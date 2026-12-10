@@ -89,7 +89,7 @@ public class CallController {
                         "callType", call.getCallType()
                 ));
 
-        return ResponseEntity.ok(Map.of("success", true, "data", callToDto(call)));
+        return ResponseEntity.ok(Map.of("success", true, "data", callToDto(call, caller.getId())));
     }
 
     @PostMapping("/{id}/end")
@@ -121,7 +121,7 @@ public class CallController {
                         "conversationId", call.getConversation().getId().toString()
                 ));
 
-        return ResponseEntity.ok(Map.of("success", true, "data", callToDto(call)));
+        return ResponseEntity.ok(Map.of("success", true, "data", callToDto(call, userOpt.get().getId())));
     }
 
     @PostMapping("/{id}/join")
@@ -212,24 +212,35 @@ public class CallController {
             return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
         }
 
+        UUID userId = userOpt.get().getId();
         List<CallSession> calls;
         if (conversationId != null) {
+            if (!memberRepository.existsByConversationIdAndUserId(conversationId, userId)) {
+                return ResponseEntity.status(403).body(Map.of("success", false, "message", "Not a member."));
+            }
             calls = callSessionRepository.findByConversationId(conversationId);
         } else {
-            calls = callSessionRepository.findByCallerId(userOpt.get().getId());
+            calls = callSessionRepository.findByUserConversations(userId);
         }
         calls.sort((a, b) -> b.getStartedAt().compareTo(a.getStartedAt()));
 
-        var list = calls.stream().map(this::callToDto).toList();
+        var list = calls.stream().map(c -> callToDto(c, userId)).toList();
         return ResponseEntity.ok(Map.of("success", true, "data", list));
     }
 
-    private Map<String, Object> callToDto(CallSession call) {
+    private Map<String, Object> callToDto(CallSession call, UUID viewerId) {
+        boolean isOutgoing = call.getCaller() != null && call.getCaller().getId().equals(viewerId);
+        boolean isMissed = !isOutgoing
+                && call.getEndedAt() != null
+                && (call.getDurationSeconds() == null || call.getDurationSeconds() == 0);
         Map<String, Object> dto = new java.util.LinkedHashMap<>();
         dto.put("id", call.getId().toString());
         dto.put("conversationId", call.getConversation().getId().toString());
         dto.put("callerId", call.getCaller().getId().toString());
+        dto.put("callerName", call.getCaller().getDisplayName());
         dto.put("callType", call.getCallType());
+        dto.put("direction", isOutgoing ? "outgoing" : "incoming");
+        dto.put("missed", isMissed);
         dto.put("startedAt", call.getStartedAt().toString());
         dto.put("endedAt", call.getEndedAt() != null ? call.getEndedAt().toString() : null);
         dto.put("durationSeconds", call.getDurationSeconds());

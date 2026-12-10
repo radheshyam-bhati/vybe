@@ -2,6 +2,7 @@
  * Enhanced Screen Sharing Service
  * Supports region/window/tab sharing, viewer quality controls, and annotations
  */
+import { LocalVideoTrack } from 'livekit-client';
 
 // Screen share mode types
 export const ScreenShareMode = {
@@ -68,7 +69,21 @@ const MODE_CONSTRAINTS = {
  * @param {boolean} options.downscaleForViewers - Enable simulcast for viewers
  * @returns {Promise<MediaStream>} The screen share stream
  */
+export function isScreenShareSupported() {
+  return (
+    typeof navigator !== 'undefined' &&
+    Boolean(navigator.mediaDevices) &&
+    typeof navigator.mediaDevices.getDisplayMedia === 'function'
+  );
+}
+
 export async function startScreenShare(options = {}) {
+  if (!isScreenShareSupported()) {
+    throw new Error(
+      'Screen sharing is not supported on this device or browser. Use a desktop browser over HTTPS.'
+    );
+  }
+
   const {
     mode = ScreenShareMode.FULL,
     region = null,
@@ -112,16 +127,7 @@ export async function startScreenShare(options = {}) {
  * @returns {LocalVideoTrack} LiveKit local video track
  */
 export function createScreenVideoTrack(videoTrack, options = {}) {
-  const { LocalVideoTrack } = require('livekit-client');
-
-  return LocalVideoTrack.createScreenVideoTrack(videoTrack, {
-    simulcast: options.downscaleForViewers !== false,
-    codec: 'vp9',
-    maxBitrate: options.maxBitrate || 3000000,
-    maxFps: options.maxFps || 15,
-    // Screen share doesn't need RED/FEC
-    // but benefits from simulcast for viewer adaptation
-  });
+  return new LocalVideoTrack(videoTrack, undefined, false);
 }
 
 /**

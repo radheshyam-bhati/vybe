@@ -475,6 +475,19 @@ export async function toggleScreenShare() {
     await room.localParticipant.setScreenShareEnabled(false).catch(() => {});
     screenShareEnabled = false;
   } else {
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices ||
+      typeof navigator.mediaDevices.getDisplayMedia !== 'function'
+    ) {
+      useUiStore
+        .getState()
+        .toast(
+          'Screen sharing is not supported on this browser/device (desktop browser over HTTPS required)',
+          'error'
+        );
+      return false;
+    }
     try {
       await room.localParticipant.setScreenShareEnabled(true, {
         audio: true,
@@ -482,7 +495,7 @@ export async function toggleScreenShare() {
       screenShareEnabled = true;
     } catch (e) {
       console.warn('[Media] screen share failed:', e);
-      useUiStore.getState().toast('Screen sharing is not available', 'error');
+      useUiStore.getState().toast(e?.message || 'Screen sharing is not available', 'error');
       screenShareEnabled = false;
     }
   }

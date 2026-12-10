@@ -1,6 +1,22 @@
 import { useState, useRef, useEffect } from 'react';
+import {
+  Monitor,
+  AppWindow,
+  Globe,
+  Crop,
+  ScreenShare,
+  Check,
+  X,
+  Share,
+  Square,
+  Sparkles,
+  Target,
+  Zap,
+  Pencil,
+} from 'lucide-react';
 import { mediaService } from '../../services/media.service.js';
-import { startScreenShare, ScreenShareMode, ScreenShareViewerController, ScreenAnnotationLayer } from '../../services/screenShare.service.js';
+import { startScreenShare, isScreenShareSupported, ScreenShareMode, ScreenShareViewerController, ScreenAnnotationLayer } from '../../services/screenShare.service.js';
+import { useCallStore } from '../../store/callStore.js';
 import { useUiStore } from '../../store/uiStore.js';
 
 /**
@@ -24,10 +40,10 @@ export default function ScreenShareControls({ onClose }) {
   const regionRef = useRef(null);
 
   const modes = [
-    { value: ScreenShareMode.FULL, label: 'Entire Screen', icon: '🖥️', desc: 'Share all monitors' },
-    { value: ScreenShareMode.WINDOW, label: 'Window', icon: '🪟', desc: 'Share a specific app window' },
-    { value: ScreenShareMode.TAB, label: 'Browser Tab', icon: '🌐', desc: 'Share a browser tab with audio' },
-    { value: ScreenShareMode.REGION, label: 'Custom Region', icon: '📐', desc: 'Select a custom area' },
+    { value: ScreenShareMode.FULL, label: 'Entire Screen', Icon: Monitor, desc: 'Share all monitors' },
+    { value: ScreenShareMode.WINDOW, label: 'Window', Icon: AppWindow, desc: 'Share a specific app window' },
+    { value: ScreenShareMode.TAB, label: 'Browser Tab', Icon: Globe, desc: 'Share a browser tab with audio' },
+    { value: ScreenShareMode.REGION, label: 'Custom Region', Icon: Crop, desc: 'Select a custom area' },
   ];
 
   const handleStartShare = async () => {
@@ -42,20 +58,21 @@ export default function ScreenShareControls({ onClose }) {
       const videoTrack = stream.getVideoTracks()[0];
 
       // Create LiveKit track with simulcast
-      const { LocalVideoTrack } = await import('livekit-client');
-      const lkTrack = LocalVideoTrack.createScreenVideoTrack(videoTrack, {
-        simulcast: true,
-        codec: 'vp9',
-        maxBitrate: 3000000,
-        maxFps: 15,
-      });
+      const { LocalVideoTrack, Track } = await import('livekit-client');
+      const lkTrack = new LocalVideoTrack(videoTrack, undefined, false);
 
       // Publish to room
       const room = mediaService.getRoom();
       if (room) {
         await room.localParticipant.publishTrack(lkTrack, {
           name: 'screen_share',
-          source: 'screen_share',
+          source: Track.Source.ScreenShare,
+          simulcast: true,
+          videoCodec: 'vp9',
+          videoEncoding: {
+            maxBitrate: 3000000,
+            maxFramerate: 15,
+          },
         });
       }
 
@@ -74,6 +91,7 @@ export default function ScreenShareControls({ onClose }) {
       }
 
       setIsSharing(true);
+      useCallStore.getState().setScreenShare(true);
       toast('Screen sharing started', 'success');
 
       // Handle stream end
@@ -90,6 +108,7 @@ export default function ScreenShareControls({ onClose }) {
     try {
       await mediaService.toggleScreenShare();
       setIsSharing(false);
+      useCallStore.getState().setScreenShare(false);
       setShowAnnotation(false);
 
       if (viewerControllerRef.current) {
@@ -156,31 +175,45 @@ export default function ScreenShareControls({ onClose }) {
   }, []);
 
   if (!isSharing) {
+    const supported = isScreenShareSupported();
     return (
       <div className="screen-share-controls p-4 space-y-4">
         <h3 className="text-lg font-semibold text-white flex items-center gap-2">
-          📺 Screen Share
+          <ScreenShare className="h-5 w-5 text-primary" />
+          <span>Screen Share</span>
         </h3>
 
+        {!supported && (
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
+            Screen sharing requires a desktop browser over HTTPS. This device/browser does not support{' '}
+            <code className="font-mono">getDisplayMedia</code>.
+          </div>
+        )}
+
         <div className="space-y-2">
-          {modes.map((m) => (
-            <button
-              key={m.value}
-              onClick={() => setMode(m.value)}
-              className={`w-full flex items-center gap-3 p-3 rounded-xl border transition-all ${
-                mode === m.value
-                  ? 'border-primary/40 bg-primary/10 text-foreground'
-                  : 'border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10'
-              }`}
-            >
-              <span className="text-2xl">{m.icon}</span>
-              <div className="flex-1 text-left">
-                <p className="font-medium">{m.label}</p>
-                <p className="text-xs text-zinc-500">{m.desc}</p>
-              </div>
-              {mode === m.value && <span className="text-primary">✓</span>}
-            </button>
-          ))}
+          {modes.map((m) => {
+            const ModeIcon = m.Icon;
+            return (
+              <button
+                key={m.value}
+                onClick={() => setMode(m.value)}
+                className={`w-full flex items-center gap-3 p-3 rounded-xl border transition-all ${
+                  mode === m.value
+                    ? 'border-primary/40 bg-primary/10 text-foreground'
+                    : 'border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10'
+                }`}
+              >
+                <div className="h-9 w-9 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center shrink-0">
+                  <ModeIcon className="h-4.5 w-4.5 text-zinc-200" />
+                </div>
+                <div className="flex-1 text-left">
+                  <p className="font-medium">{m.label}</p>
+                  <p className="text-xs text-zinc-500">{m.desc}</p>
+                </div>
+                {mode === m.value && <Check className="h-4 w-4 text-primary shrink-0" />}
+              </button>
+            );
+          })}
         </div>
 
         {mode === ScreenShareMode.REGION && (
@@ -190,18 +223,19 @@ export default function ScreenShareControls({ onClose }) {
           >
             {regionRef.current ? (
               <>
-                <span>✓</span>
+                <Check className="h-4 w-4 text-emerald-400" />
                 <span>Region: {regionRef.current.width}x{regionRef.current.height}</span>
                 <button
                   onClick={(e) => { e.stopPropagation(); regionRef.current = null; }}
                   className="ml-2 text-zinc-500 hover:text-white"
+                  aria-label="Clear region"
                 >
-                  ✕
+                  <X className="h-3.5 w-3.5" />
                 </button>
               </>
             ) : (
               <>
-                <span>📐</span>
+                <Crop className="h-4 w-4" />
                 <span>Select Custom Region</span>
               </>
             )}
@@ -211,10 +245,10 @@ export default function ScreenShareControls({ onClose }) {
         <div className="pt-2 border-t border-white/10">
           <button
             onClick={handleStartShare}
-            disabled={mode === ScreenShareMode.REGION && !regionRef.current}
+            disabled={!supported || (mode === ScreenShareMode.REGION && !regionRef.current)}
             className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-primary text-primary-foreground font-medium hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
-            <span>📤</span>
+            <Share className="h-4 w-4" />
             <span>Start Sharing</span>
           </button>
         </div>
@@ -239,9 +273,10 @@ export default function ScreenShareControls({ onClose }) {
         </h3>
         <button
           onClick={handleStopShare}
-          className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-red-600/90 text-white text-sm hover:bg-red-500"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600/90 text-white text-sm hover:bg-red-500"
         >
-          🛑 Stop
+          <Square className="h-3.5 w-3.5 fill-current" />
+          <span>Stop</span>
         </button>
       </div>
 
@@ -249,17 +284,22 @@ export default function ScreenShareControls({ onClose }) {
       <div className="space-y-2">
         <label className="text-xs text-zinc-500 uppercase tracking-wider">Viewer Quality</label>
         <div className="flex gap-2">
-          {['auto', 'high', 'low'].map((q) => (
+          {[
+            { id: 'auto', label: 'Auto', Icon: Sparkles },
+            { id: 'high', label: 'High', Icon: Target },
+            { id: 'low', label: 'Low', Icon: Zap },
+          ].map(({ id, label, Icon }) => (
             <button
-              key={q}
-              onClick={() => handleQualityChange(q)}
-              className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-all ${
-                viewerQuality === q
+              key={id}
+              onClick={() => handleQualityChange(id)}
+              className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-all ${
+                viewerQuality === id
                   ? 'bg-primary text-primary-foreground'
                   : 'bg-white/5 text-zinc-300 hover:bg-white/10'
               }`}
             >
-              {q === 'auto' ? '🤖 Auto' : q === 'high' ? '🎯 High' : '⚡ Low'}
+              <Icon className="h-3.5 w-3.5" />
+              <span>{label}</span>
             </button>
           ))}
         </div>
@@ -271,13 +311,14 @@ export default function ScreenShareControls({ onClose }) {
         <div className="flex items-center gap-2">
           <button
             onClick={handleAnnotationToggle}
-            className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-all ${
+            className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-all ${
               showAnnotation
                 ? 'bg-yellow-500/20 border border-yellow-500/50 text-yellow-400'
                 : 'bg-white/5 text-zinc-300 hover:bg-white/10 border border-white/10'
             }`}
           >
-            {showAnnotation ? '✏️ Drawing' : '✏️ Annotate'}
+            <Pencil className="h-3.5 w-3.5" />
+            <span>{showAnnotation ? 'Drawing' : 'Annotate'}</span>
           </button>
           {showAnnotation && (
             <button

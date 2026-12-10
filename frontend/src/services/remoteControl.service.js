@@ -139,15 +139,26 @@ export class RemoteControlManager {
     }
 
     const permissions = MODE_PERMISSIONS[mode] || MODE_PERMISSIONS[RemoteControlMode.FULL];
+    const sessionId = crypto.randomUUID();
 
-    // Create data channel for low-latency input
-    this.dataChannel = this.room.localParticipant.createDataChannel(`rc-${targetUserId}`, {
-      ordered: true,
-      maxRetransmits: 3, // Balance reliability vs latency
-      priority: 'high',
-    });
+    this.session = {
+      id: sessionId,
+      targetUserId,
+      mode,
+      permissions,
+      status: 'pending',
+      createdAt: Date.now(),
+    };
 
-    this.setupDataChannel();
+    // Optional WebRTC data channel if supported by the underlying participant
+    if (typeof this.room?.localParticipant?.createDataChannel === 'function') {
+      this.dataChannel = this.room.localParticipant.createDataChannel(`rc-${targetUserId}`, {
+        ordered: true,
+        maxRetransmits: 3,
+        priority: 'high',
+      });
+      this.setupDataChannel();
+    }
 
     // Send request via signaling
     this.signaling.send({
@@ -155,7 +166,7 @@ export class RemoteControlManager {
       targetUserId,
       mode,
       permissions,
-      sessionId: crypto.randomUUID(),
+      sessionId,
     });
 
     // Wait for response (with timeout)
@@ -184,15 +195,6 @@ export class RemoteControlManager {
       };
 
       this.signaling.on('remote-control.response', handler);
-
-      this.session = {
-        id: null, // Will be set on accept
-        targetUserId,
-        mode,
-        permissions,
-        status: 'pending',
-        createdAt: Date.now(),
-      };
     });
   }
 
@@ -218,14 +220,15 @@ export class RemoteControlManager {
 
     this.isTarget = true;
 
-    // Set up data channel for receiving input
-    this.dataChannel = this.room.localParticipant.createDataChannel(`rc-${sessionId}`, {
-      ordered: true,
-      maxRetransmits: 3,
-      priority: 'high',
-    });
-
-    this.setupDataChannel();
+    // Set up data channel for receiving input if supported
+    if (typeof this.room?.localParticipant?.createDataChannel === 'function') {
+      this.dataChannel = this.room.localParticipant.createDataChannel(`rc-${sessionId}`, {
+        ordered: true,
+        maxRetransmits: 3,
+        priority: 'high',
+      });
+      this.setupDataChannel();
+    }
 
     // Notify controller
     this.signaling.send({

@@ -6,10 +6,13 @@ import com.pscp.entity.Meeting;
 import com.pscp.entity.User;
 import com.pscp.repository.ConversationMemberRepository;
 import com.pscp.repository.MeetingRepository;
+import com.pscp.repository.UserRepository;
 import com.pscp.service.AuthEmailService;
 import com.pscp.service.MediaTokenService;
+import com.pscp.service.NotificationService;
 import com.pscp.service.UserSessionExtractor;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -25,17 +28,23 @@ public class MeetingController {
     private final UserSessionExtractor sessionExtractor;
     private final MediaTokenService mediaTokenService;
     private final AuthEmailService authEmailService;
+    private final UserRepository userRepository;
+    private final NotificationService notificationService;
 
     public MeetingController(MeetingRepository meetingRepository,
                              ConversationMemberRepository memberRepository,
                              UserSessionExtractor sessionExtractor,
                              MediaTokenService mediaTokenService,
-                             AuthEmailService authEmailService) {
+                             AuthEmailService authEmailService,
+                             ObjectProvider<UserRepository> userRepositoryProvider,
+                             ObjectProvider<NotificationService> notificationServiceProvider) {
         this.meetingRepository = meetingRepository;
         this.memberRepository = memberRepository;
         this.sessionExtractor = sessionExtractor;
         this.mediaTokenService = mediaTokenService;
         this.authEmailService = authEmailService;
+        this.userRepository = userRepositoryProvider.getIfAvailable();
+        this.notificationService = notificationServiceProvider.getIfAvailable();
     }
 
     /**
@@ -151,7 +160,13 @@ public class MeetingController {
             return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
         }
 
-        List<Meeting> meetings = meetingRepository.findByCreatorIdOrderByStartTimeDesc(userOpt.get().getId());
+        List<Meeting> meetings = new ArrayList<>(meetingRepository.findByUserId(userOpt.get().getId()));
+        meetings.sort((a, b) -> {
+            if (a.getStartTime() == null && b.getStartTime() == null) return 0;
+            if (a.getStartTime() == null) return 1;
+            if (b.getStartTime() == null) return -1;
+            return b.getStartTime().compareTo(a.getStartTime());
+        });
         List<MeetingDto> dtos = meetings.stream().map(this::toDto).toList();
 
         return ResponseEntity.ok(Map.of("success", true, "data", dtos));
@@ -223,7 +238,53 @@ public class MeetingController {
                 user.getDisplayName(),
                 meeting.getStartTime() != null ? meeting.getStartTime().toString() : null);
 
+        if (userRepository != null && notificationService != null) {
+            userRepository.findByEmail(email.trim().toLowerCase()).ifPresent(invitedUser ->
+                    notificationService.createNotification(
+                            invitedUser.getId(),
+                            "meeting_invite",
+                            "Meeting invite: " + meeting.getTitle(),
+                            user.getDisplayName() + " invited you to join a Vybe meeting.",
+                            meeting.getId(),
+                            "MEETING"
+                    )
+            );
+        }
+
         return ResponseEntity.ok(Map.of("success", true, "data", Map.of("sent", true)));
+    }
+
+    @PatchMapping("/{id}")
+    public ResponseEntity<?> updateMeeting(@PathVariable UUID id,
+                                           @RequestBody CreateMeetingRequest body,
+                                           HttpServletRequest request) {
+        var userOpt = sessionExtractor.extractUser(request);
+        if (userOpt.isEmpty()) {
+            return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
+        }
+
+        var opt = meetingRepository.findById(id);
+        if (opt.isEmpty()) {
+            return ResponseEntity.status(404).body(Map.of("success", false, "message", "Meeting not found."));
+        }
+
+        Meeting meeting = opt.get();
+        if (!meeting.getCreatorId().equals(userOpt.get().getId())) {
+            return ResponseEntity.status(403).body(Map.of("success", false, "message", "Only the creator can edit this meeting."));
+        }
+        if ("ENDED".equals(meeting.getStatus()) || "CANCELLED".equals(meeting.getStatus())) {
+            return ResponseEntity.status(400).body(Map.of("success", false, "message", "Cannot edit a closed meeting."));
+        }
+
+        if (body.getTitle() != null && !body.getTitle().isBlank()) {
+            meeting.setTitle(body.getTitle().trim());
+        }
+        if (body.getStartTime() != null) {
+            meeting.setStartTime(body.getStartTime());
+        }
+        meeting = meetingRepository.save(meeting);
+
+        return ResponseEntity.ok(Map.of("success", true, "data", toDto(meeting)));
     }
 
     @PatchMapping("/{id}/status")
