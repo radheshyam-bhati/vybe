@@ -30,16 +30,15 @@ public class SttController {
     private final RestClient groqClient;
     private final ObjectMapper mapper = new ObjectMapper();
 
-    @Value("${groq.api.key:}")
-    private String groqApiKey;
-
-    @Value("${groq.api.url:https://api.groq.com/openai/v1}")
-    private String groqApiUrl;
+    private final String groqApiKey;
 
     public SttController(UserSessionExtractor sessionExtractor,
-                         RedisRateLimitService rateLimitService) {
+                         RedisRateLimitService rateLimitService,
+                         @Value("${groq.api.key:}") String groqApiKey,
+                         @Value("${groq.api.url:https://api.groq.com/openai/v1}") String groqApiUrl) {
         this.sessionExtractor = sessionExtractor;
         this.rateLimitService = rateLimitService;
+        this.groqApiKey = groqApiKey;
         
         this.groqClient = RestClient.builder()
                 .baseUrl(groqApiUrl)

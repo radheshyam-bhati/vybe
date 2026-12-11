@@ -26,9 +26,7 @@ export default function PrejoinScreen({
   conversationId,
   peerName = 'Call',
 }) {
-  const navigate = useNavigate();
   const toast = useUiStore((s) => s.toast);
-  const setCallState = useCallStore((s) => s.setCallState);
 
   const [state, setState] = useState('checking'); // checking | ready | joining | error
   const [error, setError] = useState('');
