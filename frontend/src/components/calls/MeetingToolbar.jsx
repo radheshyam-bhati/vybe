@@ -47,20 +47,18 @@ export default function MeetingToolbar({
   return (
     <>
       <div
-        className={`pointer-events-none fixed inset-x-0 bottom-4 z-30 flex flex-col items-center gap-2 px-3 transition-all duration-300 ${
-          effectiveVisible
+        className={`pointer-events-none fixed inset-x-0 bottom-4 z-30 flex flex-col items-center gap-2 px-3 transition-all duration-300 ${effectiveVisible
             ? 'translate-y-0 opacity-100'
             : 'pointer-events-none translate-y-6 opacity-0'
-        }`}
+          }`}
       >
         <div className="pointer-events-auto relative flex flex-wrap items-center justify-center gap-1.5 rounded-full border border-zinc-200/90 bg-white/90 px-3 py-2 shadow-xl backdrop-blur-xl dark:border-border dark:bg-card/95 sm:gap-2 sm:px-4">
           <button
             onClick={onToggleMute}
-            className={`inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-all active:scale-95 ${
-              muted
+            className={`inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-all active:scale-95 ${muted
                 ? 'bg-destructive/15 text-destructive hover:bg-destructive/25'
                 : 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:bg-[#181818] dark:text-white dark:hover:bg-accent'
-            }`}
+              }`}
             title={muted ? 'Unmute microphone' : 'Mute microphone'}
           >
             {muted ? <MicOff size={18} /> : <Mic size={18} />}
@@ -69,11 +67,10 @@ export default function MeetingToolbar({
 
           <button
             onClick={onToggleVideo}
-            className={`inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-all active:scale-95 ${
-              videoOff
+            className={`inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-all active:scale-95 ${videoOff
                 ? 'bg-destructive/15 text-destructive hover:bg-destructive/25'
                 : 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:bg-[#181818] dark:text-white dark:hover:bg-accent'
-            }`}
+              }`}
             title={videoOff ? 'Turn camera on' : 'Turn camera off'}
           >
             {videoOff ? <VideoOff size={18} /> : <Video size={18} />}
@@ -82,11 +79,10 @@ export default function MeetingToolbar({
 
           <button
             onClick={onToggleScreenShare}
-            className={`inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-all active:scale-95 ${
-              screenShare
+            className={`inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-all active:scale-95 ${screenShare
                 ? 'bg-success text-primary-foreground hover:opacity-90'
                 : 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:bg-[#181818] dark:text-white dark:hover:bg-accent'
-            }`}
+              }`}
             title={screenShare ? 'Stop screen share' : 'Share screen'}
           >
             {screenShare ? <MonitorOff size={18} /> : <Monitor size={18} />}
@@ -104,11 +100,10 @@ export default function MeetingToolbar({
 
           <button
             onClick={onToggleSidebar}
-            className={`inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-all active:scale-95 ${
-              sidebarVisible
+            className={`inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-all active:scale-95 ${sidebarVisible
                 ? 'bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-primary-foreground dark:hover:bg-zinc-200'
                 : 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:bg-[#181818] dark:text-white dark:hover:bg-accent'
-            }`}
+              }`}
             title={sidebarVisible ? 'Hide participants' : 'Show participants'}
           >
             <Users size={18} />
@@ -118,11 +113,10 @@ export default function MeetingToolbar({
           <div className="relative">
             <button
               onClick={onToggleMoreMenu}
-              className={`inline-flex h-10 w-10 items-center justify-center rounded-full transition-all active:scale-95 ${
-                showMoreMenu
+              className={`inline-flex h-10 w-10 items-center justify-center rounded-full transition-all active:scale-95 ${showMoreMenu
                   ? 'bg-zinc-900 text-white dark:bg-white dark:text-primary-foreground'
                   : 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:bg-[#181818] dark:text-white dark:hover:bg-accent'
-              }`}
+                }`}
               title="More settings"
             >
               <MoreHorizontal size={18} />

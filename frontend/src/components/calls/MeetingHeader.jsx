@@ -72,11 +72,10 @@ export default function MeetingHeader({
         </button>
         <button
           onClick={onToggleSidebar}
-          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-            sidebarVisible
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${sidebarVisible
               ? 'border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-primary-foreground'
               : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 dark:border-border dark:bg-[#181818] dark:text-[#A3A3A3] dark:hover:bg-accent dark:hover:text-white'
-          }`}
+            }`}
           title={sidebarVisible ? 'Hide participants sidebar' : 'Show participants sidebar'}
           aria-label={sidebarVisible ? 'Hide participants sidebar' : 'Show participants sidebar'}
         >

@@ -115,7 +115,7 @@ export default function CallPanel() {
           setMeetingMeta({ creatorId: m.creatorId || null, joinUrl: m.joinUrl || null });
         }
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       cancelled = true;
     };
@@ -332,7 +332,7 @@ export default function CallPanel() {
   // Clean teardown only when CallPanel unmounts
   useEffect(() => {
     return () => {
-      mediaService.leaveCall().catch(() => {});
+      mediaService.leaveCall().catch(() => { });
       useCallStore.getState().endCall();
     };
   }, []);
@@ -358,7 +358,7 @@ export default function CallPanel() {
   const leaveCallOnly = async () => {
     try {
       if (!isMeeting && activeCall.callId) {
-        callService.end(activeCall.callId).catch(() => {});
+        callService.end(activeCall.callId).catch(() => { });
       }
       await mediaService.leaveCall();
     } finally {
@@ -370,7 +370,7 @@ export default function CallPanel() {
     setConfirmEndAll(false);
     try {
       if (isMeeting && activeCall.callId) {
-        await callService.updateMeetingStatus(activeCall.callId, 'ENDED').catch(() => {});
+        await callService.updateMeetingStatus(activeCall.callId, 'ENDED').catch(() => { });
       }
       await mediaService.leaveCall();
       toast('Meeting ended for all participants', 'info');

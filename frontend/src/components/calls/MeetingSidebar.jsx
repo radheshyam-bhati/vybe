@@ -17,16 +17,16 @@ function ConnectionBadge({ quality }) {
     quality === 3 || quality === 'excellent'
       ? 'Excellent'
       : quality === 2 || quality === 'good'
-      ? 'Good'
-      : quality === 1 || quality === 'poor'
-      ? 'Poor'
-      : 'Fair';
+        ? 'Good'
+        : quality === 1 || quality === 'poor'
+          ? 'Poor'
+          : 'Fair';
   const color =
     label === 'Excellent' || label === 'Good'
       ? 'text-emerald-500'
       : label === 'Poor'
-      ? 'text-destructive'
-      : 'text-amber-500';
+        ? 'text-destructive'
+        : 'text-amber-500';
   return (
     <span title={`Connection: ${label}`} className={`inline-flex items-center ${color}`}>
       <Signal size={12} />
@@ -48,11 +48,10 @@ export default function MeetingSidebar({
 }) {
   return (
     <aside
-      className={`fixed inset-y-0 right-0 z-30 flex flex-col border-l border-zinc-200 bg-white transition-all duration-300 ease-out dark:border-border dark:bg-secondary lg:static ${
-        visible
-          ? 'w-80 translate-x-0 opacity-100'
-          : 'pointer-events-none w-0 translate-x-full overflow-hidden border-l-0 opacity-0 lg:translate-x-0'
-      }`}
+      className={`fixed inset-y-0 right-0 z-30 flex flex-col border-l border-zinc-200 bg-white transition-all duration-300 ease-out dark:border-border dark:bg-secondary lg:static ${visible
+        ? 'w-80 translate-x-0 opacity-100'
+        : 'pointer-events-none w-0 translate-x-full overflow-hidden border-l-0 opacity-0 lg:translate-x-0'
+        }`}
     >
       <div className="flex w-80 shrink-0 items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-border">
         <div className="flex items-center gap-2">
@@ -87,11 +86,10 @@ export default function MeetingSidebar({
           {participants.map((p) => (
             <div
               key={p.sid}
-              className={`flex items-center justify-between rounded-xl border px-2.5 py-2 transition-colors ${
-                p.isSpeaking
-                  ? 'border-success/60 bg-success/10'
-                  : 'border-zinc-200/80 bg-zinc-50/70 dark:border-border dark:bg-card'
-              }`}
+              className={`flex items-center justify-between rounded-xl border px-2.5 py-2 transition-colors ${p.isSpeaking
+                ? 'border-success/60 bg-success/10'
+                : 'border-zinc-200/80 bg-zinc-50/70 dark:border-border dark:bg-card'
+                }`}
             >
               <div className="flex min-w-0 items-center gap-2.5">
                 <Avatar name={p.name} size="sm" />

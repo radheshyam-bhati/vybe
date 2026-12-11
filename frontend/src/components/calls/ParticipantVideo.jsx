@@ -96,13 +96,11 @@ export default function ParticipantVideo({
 
   return (
     <div
-      className={`relative flex h-full w-full items-center justify-center overflow-hidden border bg-secondary transition-all duration-200 ${
-        compact ? 'rounded-xl' : 'rounded-2xl shadow-sm'
-      } ${
-        isSpeaking
+      className={`relative flex h-full w-full items-center justify-center overflow-hidden border bg-secondary transition-all duration-200 ${compact ? 'rounded-xl' : 'rounded-2xl shadow-sm'
+        } ${isSpeaking
           ? 'border-success ring-2 ring-[#35C98A]/35'
           : 'border-zinc-200/80 dark:border-border'
-      }`}
+        }`}
     >
       {hasVideo ? (
         isLocal ? (
@@ -131,9 +129,8 @@ export default function ParticipantVideo({
 
       {/* Name & Audio/Video Status Pill */}
       <div
-        className={`absolute z-10 flex items-center gap-1.5 rounded-full bg-black/65 text-white backdrop-blur-md ${
-          compact ? 'inset-x-1.5 bottom-1.5 justify-between px-2 py-0.5 text-[10px]' : 'bottom-3 left-3 px-3 py-1 text-xs font-medium'
-        }`}
+        className={`absolute z-10 flex items-center gap-1.5 rounded-full bg-black/65 text-white backdrop-blur-md ${compact ? 'inset-x-1.5 bottom-1.5 justify-between px-2 py-0.5 text-[10px]' : 'bottom-3 left-3 px-3 py-1 text-xs font-medium'
+          }`}
       >
         <span className={compact ? 'truncate' : 'max-w-40 truncate'}>
           {isLocal ? 'You' : name}
