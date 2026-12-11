@@ -76,6 +76,9 @@ spring:
       mail.smtp.auth: ${EMAIL_SMTP_AUTH:false}
       mail.smtp.starttls.enable: ${EMAIL_SMTP_STARTTLS:false}
       mail.smtp.starttls.required: ${EMAIL_SMTP_STARTTLS_REQUIRED:false}
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
 
 logging:
   level:
@@ -141,6 +144,7 @@ vybe:
   email:
     from: ${EMAIL_FROM:noreply@vybe.local}
     enabled: ${EMAIL_ENABLED:false}
+    resend-api-key: ${RESEND_API_KEY:}
   base-url: ${APP_BASE_URL:http://localhost:8080}
   support-email: ${SUPPORT_EMAIL:support@vybe.local}
   mfa:
