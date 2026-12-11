@@ -11,8 +11,9 @@ function ScreenElementHost({ element, muted }) {
     element.className = 'h-full w-full object-contain';
     element.playsInline = true;
     element.autoplay = true;
-    if (muted) element.muted = true;
+    element.muted = true; // Ensures browser autoplay policy never blocks remote screen-share video
     host.appendChild(element);
+    element.play?.().catch(() => {});
     return () => {
       if (host.contains(element)) host.removeChild(element);
     };

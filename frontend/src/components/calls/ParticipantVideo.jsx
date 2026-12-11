@@ -31,7 +31,9 @@ export default function ParticipantVideo({
     host.innerHTML = '';
     element.playsInline = true;
     element.autoplay = true;
+    element.muted = true; // Audio plays via dedicated <audio> track; muting video avoids autoplay blocks
     host.appendChild(element);
+    element.play?.().catch(() => {});
 
     const reportDims = () => {
       const w = element.videoWidth || 0;

@@ -170,21 +170,46 @@ export default function CallPanel() {
     };
   }, [resetAutoHideTimer]);
 
-  // Sync connected state if LiveKit room already connected before CallPanel mounted
+  // Sync connected state and any already-subscribed remote camera/screen tracks on mount
   useEffect(() => {
     const r = mediaService.getRoom();
     if (r && (r.state === 'connected' || mediaService.isInCall())) {
       useCallStore.getState().setConnected(true);
       setParticipants(mediaService.getParticipantSnapshots());
+      const { cameras, screenShares: activeShares } = mediaService.getSubscribedMediaTracks();
+      if (cameras.length > 0) {
+        setCameraElements((prev) => {
+          const next = new Map(prev);
+          cameras.forEach((c) => next.set(c.sid, c.element));
+          return next;
+        });
+      }
+      if (activeShares.length > 0) {
+        setScreenShares(activeShares);
+      }
     }
   }, [activeCall?.callId]);
 
   // Subscribe to media engine events
   useEffect(() => {
     const unsub = onMediaEvent((event, payload) => {
-      if (event === 'joined') {
+      if (event === 'joined' || event === 'reconnected') {
         useCallStore.getState().setConnected(true);
         setParticipants(mediaService.getParticipantSnapshots());
+        const { cameras, screenShares: activeShares } = mediaService.getSubscribedMediaTracks();
+        if (cameras.length > 0) {
+          setCameraElements((prev) => {
+            const next = new Map(prev);
+            cameras.forEach((c) => next.set(c.sid, c.element));
+            return next;
+          });
+        }
+        if (activeShares.length > 0) {
+          setScreenShares(activeShares);
+        }
+        if (event === 'reconnected') {
+          toast('Reconnected to call', 'success');
+        }
       }
       if (event === 'participants-changed') {
         setParticipants(payload?.participants || []);
@@ -237,10 +262,6 @@ export default function CallPanel() {
       if (event === 'reconnecting') {
         useCallStore.getState().setConnected(false);
         toast('Connection unstable — reconnecting…', 'info');
-      }
-      if (event === 'reconnected') {
-        useCallStore.getState().setConnected(true);
-        toast('Reconnected to call', 'success');
       }
       if (event === 'disconnected' || event === 'left') {
         useCallStore.getState().endCall();

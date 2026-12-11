@@ -260,6 +260,17 @@ async function joinRoom(url, token, { kind, publishAudio, publishVideo, selected
     emitParticipantsSnapshot(r);
   });
   r.on(RoomEvent.TrackUnmuted, (pub, participant) => {
+    if (participant && !participant.isLocal && pub?.track && pub.track.kind === 'video') {
+      const source = pub.track.source || pub.source || 'camera';
+      emit('track-subscribed', {
+        track: pub.track,
+        publication: pub,
+        participant,
+        element: pub.track.attach(),
+        source,
+        kind: pub.track.kind,
+      });
+    }
     emit('track-unmuted', { publication: pub, participant });
     emitParticipantsSnapshot(r);
   });
@@ -795,11 +806,54 @@ export function publishMeetingData(payload) {
   }
 }
 
+export function getSubscribedMediaTracks() {
+  const cameras = [];
+  const screenShares = [];
+  if (!room) return { cameras, screenShares };
+
+  const localSs = getPublicationBySource(room.localParticipant, 'screen_share');
+  if (localSs?.track && !localSs.isMuted) {
+    screenShares.push({
+      sid: 'local-screen',
+      name: 'You',
+      element: localSs.track.attach(),
+      isLocal: true,
+    });
+  }
+
+  for (const p of room.remoteParticipants.values()) {
+    const sid = p.sid || p.identity;
+    const name = p.name || p.identity || 'Participant';
+    const camPub = getPublicationBySource(p, 'camera');
+    if (camPub?.track && camPub.isSubscribed && !camPub.isMuted) {
+      cameras.push({ sid, element: camPub.track.attach() });
+    }
+    const ssPub = getPublicationBySource(p, 'screen_share');
+    if (ssPub?.track && ssPub.isSubscribed && !ssPub.isMuted) {
+      screenShares.push({ sid, name, element: ssPub.track.attach(), isLocal: false });
+    }
+    const micPub = getPublicationBySource(p, 'microphone');
+    if (micPub?.track && micPub.isSubscribed && !attachedAudioElements.has(micPub.track.sid)) {
+      const audioEl = micPub.track.attach();
+      audioEl.autoplay = true;
+      audioEl.playsInline = true;
+      audioEl.style.display = 'none';
+      document.body.appendChild(audioEl);
+      attachedAudioElements.set(micPub.track.sid, audioEl);
+      if (selectedDevices.audiooutput && typeof audioEl.setSinkId === 'function') {
+        audioEl.setSinkId(selectedDevices.audiooutput).catch(() => {});
+      }
+    }
+  }
+  return { cameras, screenShares };
+}
+
 export const mediaService = {
   joinCall,
   joinMeetingRoom,
   joinMeetingAsGuest,
   publishMeetingData,
+  getSubscribedMediaTracks,
   leaveCall,
   isInCall,
   getRoom,
