@@ -160,4 +160,42 @@ class InvitationControllerTest {
         mockMvc.perform(post("/api/invitations/" + invId + "/cancel").with(csrf()).cookie(owner))
                 .andExpect(status().isOk());
     }
+
+    @Test
+    void directChatInviteLink_createValidateAndRedeem_connectsAndCreatesDm() throws Exception {
+        Cookie inviterCookie = signupAndCookie("link_inv@vybe.test", "linkinv", "Link Inviter", null);
+        Cookie joinerCookie = signupAndCookie("link_join@vybe.test", "linkjoin", "Link Joiner", null);
+
+        MvcResult linkRes = mockMvc.perform(post("/api/invitations/link")
+                        .with(csrf())
+                        .cookie(inviterCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"message\": \"Chat with me!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.joinUrl").isNotEmpty())
+                .andReturn();
+
+        String token = objectMapper.readTree(linkRes.getResponse().getContentAsString())
+                .path("data").path("token").asText();
+
+        mockMvc.perform(get("/api/invitations/validate").param("token", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.valid").value(true))
+                .andExpect(jsonPath("$.data.isDirectLink").value(true))
+                .andExpect(jsonPath("$.data.inviterName").value("Link Inviter"));
+
+        mockMvc.perform(post("/api/invitations/link/redeem")
+                        .with(csrf())
+                        .cookie(joinerCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\": \"" + token + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.conversationId").isNotEmpty());
+
+        var inviter = userRepository.findByEmail("link_inv@vybe.test").orElseThrow();
+        var joiner = userRepository.findByEmail("link_join@vybe.test").orElseThrow();
+        assertThat(friendshipRepository.existsByUserIdAndFriendId(inviter.getId(), joiner.getId())).isTrue();
+    }
 }

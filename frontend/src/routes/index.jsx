@@ -19,6 +19,7 @@ const AdminPage = lazy(() => import('../pages/AdminPage.jsx'));
 const ProfilePage = lazy(() => import('../pages/ProfilePage.jsx'));
 const JoinPage = lazy(() => import('../pages/JoinPage.jsx'));
 const MeetingJoinPage = lazy(() => import('../pages/MeetingJoinPage.jsx'));
+const ChatInvitePage = lazy(() => import('../pages/ChatInvitePage.jsx'));
 const PublicProfilePage = lazy(() => import('../pages/PublicProfilePage.jsx'));
 
 function PageFallback() {
@@ -73,6 +74,7 @@ function RequireAdmin() {
 
 export const router = createBrowserRouter([
   { path: '/meeting/:token', element: lazyEl(<MeetingJoinPage />) },
+  { path: '/chat-invite/:token', element: lazyEl(<ChatInvitePage />) },
   {
     element: <GuestOnly />,
     children: [

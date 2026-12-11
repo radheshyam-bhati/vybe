@@ -13,6 +13,9 @@ import {
   MessageSquare,
   Users,
   Sparkles,
+  Link2,
+  Copy,
+  Share2,
 } from 'lucide-react';
 import { friendService } from '../../services/friend.service.js';
 import { invitationService } from '../../services/invitation.service.js';
@@ -41,6 +44,11 @@ export default function InvitePeopleModal({ onClose, initialTab = 'discover' }) 
   const [message, setMessage] = useState('');
   const [inviteBusy, setInviteBusy] = useState(false);
   const [matchedUser, setMatchedUser] = useState(null);
+
+  // Direct copy-paste chat invite link
+  const [chatLink, setChatLink] = useState('');
+  const [chatLinkNote, setChatLinkNote] = useState('');
+  const [linkBusy, setLinkBusy] = useState(false);
 
   // Sent invitations list
   const [invitations, setInvitations] = useState([]);
@@ -109,6 +117,24 @@ export default function InvitePeopleModal({ onClose, initialTab = 'discover' }) 
       navigate('/');
     } catch (e) {
       toast(e.message || 'Could not open conversation', 'error');
+    }
+  };
+
+  const generateChatLink = async () => {
+    setLinkBusy(true);
+    try {
+      const res = await invitationService.createLink(chatLinkNote);
+      const url = res?.joinUrl ? `${window.location.origin}${res.joinUrl}` : '';
+      if (url) {
+        setChatLink(url);
+        await navigator.clipboard?.writeText(url).catch(() => {});
+        toast('Chat invite link created and copied to clipboard', 'success');
+        loadInvitations();
+      }
+    } catch (e) {
+      toast(e?.message || 'Could not create chat invite link', 'error');
+    } finally {
+      setLinkBusy(false);
     }
   };
 
@@ -206,7 +232,8 @@ export default function InvitePeopleModal({ onClose, initialTab = 'discover' }) 
         <div className="flex gap-1 border-b border-border bg-secondary/50 px-5 py-2">
           {[
             { id: 'discover', label: 'Find People', Icon: Search },
-            { id: 'email', label: 'Invite by Email', Icon: Mail },
+            { id: 'link', label: 'Invite Link', Icon: Link2 },
+            { id: 'email', label: 'Email', Icon: Mail },
             { id: 'sent', label: `Sent (${invitations.length})`, Icon: Send },
           ].map(({ id, label, Icon }) => (
             <button
@@ -312,6 +339,79 @@ export default function InvitePeopleModal({ onClose, initialTab = 'discover' }) 
                       </div>
                     </div>
                   ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {tab === 'link' && (
+            <div className="space-y-4">
+              <div className="rounded-xl border border-border bg-secondary/40 p-4">
+                <p className="text-xs font-semibold text-foreground">
+                  Share a direct Chat Invite Link
+                </p>
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  Copy and paste this link anywhere (WhatsApp, SMS, Telegram). Anyone who opens it connects with you and opens a direct chat for messaging and calls.
+                </p>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-foreground">
+                  Optional welcome note
+                </label>
+                <input
+                  value={chatLinkNote}
+                  onChange={(e) => setChatLinkNote(e.target.value)}
+                  placeholder="Hey! Click this link to chat & call on Vybe."
+                  className="h-10 w-full rounded-xl border border-border bg-input px-3.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/20 focus:outline-none"
+                />
+              </div>
+
+              <Button
+                type="button"
+                onClick={generateChatLink}
+                disabled={linkBusy}
+                className="h-10 w-full"
+              >
+                <Link2 size={14} />
+                {linkBusy ? 'Creating link…' : chatLink ? 'Generate New Chat Link' : 'Create & Copy Chat Link'}
+              </Button>
+
+              {chatLink && (
+                <div className="space-y-2.5 rounded-xl border border-primary/30 bg-primary/10 p-3.5">
+                  <p className="text-[11px] font-semibold text-primary">Ready to share</p>
+                  <p className="break-all rounded-lg border border-border bg-card px-3 py-2 font-mono text-[11px] text-foreground">
+                    {chatLink}
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={async () => {
+                        await navigator.clipboard?.writeText(chatLink).catch(() => {});
+                        toast('Chat invite link copied', 'success');
+                      }}
+                      className="h-8 flex-1 text-xs"
+                    >
+                      <Copy size={13} /> Copy Link
+                    </Button>
+                    {typeof navigator !== 'undefined' && navigator.share && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() =>
+                          navigator.share({
+                            title: 'Chat with me on Vybe',
+                            text: chatLinkNote || 'Join me on Vybe to chat and call!',
+                            url: chatLink,
+                          }).catch(() => {})
+                        }
+                        className="h-8 flex-1 text-xs"
+                      >
+                        <Share2 size={13} /> Share
+                      </Button>
+                    )}
+                  </div>
                 </div>
               )}
             </div>

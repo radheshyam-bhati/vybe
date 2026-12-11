@@ -62,6 +62,68 @@ public class InvitationService {
     }
 
     @Transactional
+    public Map<String, Object> createDirectInviteLink(User inviter, String personalMessage) {
+        long pendingCount = invitationRepository.countByInviterIdAndStatus(inviter.getId(), "PENDING");
+        if (pendingCount >= MAX_PENDING_PER_USER) {
+            throw new IllegalStateException("You have reached the maximum number of pending invitations (" + MAX_PENDING_PER_USER + ").");
+        }
+        String token = generateToken();
+        Invitation invite = new Invitation();
+        invite.setInviter(inviter);
+        invite.setRecipientEmail("link:" + UUID.randomUUID());
+        invite.setMessage(personalMessage != null && !personalMessage.isBlank() ? personalMessage.trim() : null);
+        invite.setToken(token);
+        invite.setStatus("PENDING");
+        invite.setExpiresAt(Instant.now().plus(INVITE_TTL));
+        invite = invitationRepository.save(invite);
+
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("token", token);
+        res.put("joinUrl", "/chat-invite/" + token);
+        res.put("invitation", toDto(invite));
+        return res;
+    }
+
+    @Transactional
+    public Map<String, Object> redeemLinkForUser(String token, User currentUser) {
+        if (token == null || token.isBlank()) {
+            throw new IllegalArgumentException("Invite token is required.");
+        }
+        Invitation invite = invitationRepository.findByToken(token.trim())
+                .filter(inv -> "PENDING".equals(inv.getStatus()) && inv.getExpiresAt().isAfter(Instant.now()))
+                .orElseThrow(() -> new NoSuchElementException("Chat invite link is invalid or has expired."));
+
+        User inviter = invite.getInviter();
+        if (inviter == null) {
+            throw new NoSuchElementException("Inviter account no longer exists.");
+        }
+        if (inviter.getId().equals(currentUser.getId())) {
+            throw new IllegalArgumentException("You cannot use your own chat invite link.");
+        }
+
+        invite.setStatus("ACCEPTED");
+        invite.setAcceptedUserId(currentUser.getId());
+        invite.setAcceptedAt(Instant.now());
+        invitationRepository.save(invite);
+
+        Conversation conv = connectUsersAndEnsureDm(inviter, currentUser);
+        notificationService.createNotification(
+                inviter.getId(),
+                "invitation_accepted",
+                currentUser.getDisplayName() + " joined via your chat link",
+                currentUser.getDisplayName() + " is now in your contacts & chat.",
+                currentUser.getId(),
+                "USER"
+        );
+
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("conversationId", conv != null ? conv.getId().toString() : null);
+        res.put("inviterId", inviter.getId().toString());
+        res.put("inviterName", inviter.getDisplayName());
+        return res;
+    }
+
+    @Transactional
     public Map<String, Object> inviteOrLookup(User inviter, String rawEmail, String personalMessage) {
         String email = rawEmail.trim().toLowerCase(Locale.ROOT);
         if (email.equalsIgnoreCase(inviter.getEmail())) {
@@ -176,12 +238,18 @@ public class InvitationService {
         }
         return invitationRepository.findByToken(token.trim())
                 .filter(inv -> "PENDING".equals(inv.getStatus()) && inv.getExpiresAt().isAfter(Instant.now()))
-                .map(inv -> Map.of(
-                        "valid", true,
-                        "recipientEmail", inv.getRecipientEmail(),
-                        "inviterName", inv.getInviter().getDisplayName(),
-                        "message", inv.getMessage() != null ? inv.getMessage() : ""
-                ));
+                .map(inv -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    boolean isDirectLink = inv.getRecipientEmail() != null && inv.getRecipientEmail().startsWith("link:");
+                    m.put("valid", true);
+                    m.put("isDirectLink", isDirectLink);
+                    m.put("recipientEmail", isDirectLink ? "" : inv.getRecipientEmail());
+                    m.put("inviterName", inv.getInviter().getDisplayName());
+                    m.put("inviterUsername", inv.getInviter().getUsername() != null ? inv.getInviter().getUsername() : "");
+                    m.put("inviterAvatarUrl", inv.getInviter().getAvatarUrl() != null ? inv.getInviter().getAvatarUrl() : "");
+                    m.put("message", inv.getMessage() != null ? inv.getMessage() : "");
+                    return m;
+                });
     }
 
     @Transactional
@@ -213,21 +281,7 @@ public class InvitationService {
 
             User inviter = inv.getInviter();
             if (inviter != null && !inviter.getId().equals(newUser.getId())) {
-                // Directly connect inviter and newUser as contacts and ensure a DM conversation exists
-                // so both can immediately message and call each other.
-                if (!friendshipRepository.existsByUserIdAndFriendId(inviter.getId(), newUser.getId())) {
-                    Friendship f1 = new Friendship();
-                    f1.setUser(inviter);
-                    f1.setFriend(newUser);
-                    friendshipRepository.save(f1);
-                }
-                if (!friendshipRepository.existsByUserIdAndFriendId(newUser.getId(), inviter.getId())) {
-                    Friendship f2 = new Friendship();
-                    f2.setUser(newUser);
-                    f2.setFriend(inviter);
-                    friendshipRepository.save(f2);
-                }
-                ensureDirectConversation(inviter, newUser);
+                connectUsersAndEnsureDm(inviter, newUser);
 
                 notificationService.createNotification(
                         inviter.getId(),
@@ -250,8 +304,24 @@ public class InvitationService {
         }
     }
 
-    private void ensureDirectConversation(User inviter, User newUser) {
-        if (conversationRepository == null || conversationMemberRepository == null) return;
+    private Conversation connectUsersAndEnsureDm(User inviter, User targetUser) {
+        if (!friendshipRepository.existsByUserIdAndFriendId(inviter.getId(), targetUser.getId())) {
+            Friendship f1 = new Friendship();
+            f1.setUser(inviter);
+            f1.setFriend(targetUser);
+            friendshipRepository.save(f1);
+        }
+        if (!friendshipRepository.existsByUserIdAndFriendId(targetUser.getId(), inviter.getId())) {
+            Friendship f2 = new Friendship();
+            f2.setUser(targetUser);
+            f2.setFriend(inviter);
+            friendshipRepository.save(f2);
+        }
+        return ensureDirectConversation(inviter, targetUser);
+    }
+
+    private Conversation ensureDirectConversation(User inviter, User newUser) {
+        if (conversationRepository == null || conversationMemberRepository == null) return null;
         var existingMemberships = conversationMemberRepository.findByUserId(inviter.getId());
         for (var myMember : existingMemberships) {
             Conversation conv = myMember.getConversation();
@@ -259,7 +329,7 @@ public class InvitationService {
             var otherMembers = conversationMemberRepository.findByConversationId(conv.getId());
             boolean hasTarget = otherMembers.stream()
                     .anyMatch(m -> m.getUser() != null && m.getUser().getId().equals(newUser.getId()));
-            if (hasTarget) return;
+            if (hasTarget) return conv;
         }
         Conversation conv = new Conversation();
         conv.setDm(true);
@@ -277,6 +347,7 @@ public class InvitationService {
         m2.setUser(newUser);
         m2.setRole("MEMBER");
         conversationMemberRepository.save(m2);
+        return conv;
     }
 
     private String resolveConnectionStatus(UUID meId, UUID targetId) {

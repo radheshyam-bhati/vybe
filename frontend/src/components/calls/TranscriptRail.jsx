@@ -46,7 +46,7 @@ export default function TranscriptRail({
       className={`transition-all duration-300 ${
         isMobileSheet
           ? 'fixed inset-x-0 bottom-0 z-50 max-h-[60vh] bg-white dark:bg-zinc-950 rounded-t-2xl border-t border-border shadow-2xl'
-          : 'fixed right-4 bottom-4 z-40 w-80 max-h-96 bg-white dark:bg-zinc-950 rounded-2xl border border-border shadow-2xl'
+          : 'fixed left-4 bottom-20 z-20 w-80 max-h-96 bg-white dark:bg-zinc-950 rounded-2xl border border-border shadow-2xl'
       }`}
       role="region"
       aria-label="Live captions"

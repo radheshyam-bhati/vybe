@@ -19,6 +19,7 @@ export default function MeetingChatSidebar({
   const [hasMore, setHasMore] = useState(false);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const listContainerRef = useRef(null);
   const listEndRef = useRef(null);
   const seenIdsRef = useRef(new Set());
 
@@ -76,7 +77,11 @@ export default function MeetingChatSidebar({
   useEffect(() => {
     if (visible) {
       onUnreadChange?.(0);
-      listEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      const container = listContainerRef.current;
+      if (container) {
+        container.scrollTop = container.scrollHeight;
+      }
+      listEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
     }
   }, [visible, messages.length, onUnreadChange]);
 
@@ -131,7 +136,8 @@ export default function MeetingChatSidebar({
 
   return (
     <aside
-      className={`fixed inset-y-0 right-0 z-30 flex flex-col border-l border-zinc-200 bg-white transition-all duration-300 ease-out dark:border-border dark:bg-secondary lg:static ${
+      aria-hidden={!visible}
+      className={`fixed inset-y-0 right-0 z-40 flex min-h-0 flex-col border-l border-zinc-200 bg-white transition-all duration-300 ease-out dark:border-border dark:bg-secondary lg:static lg:z-auto ${
         visible
           ? 'w-80 translate-x-0 opacity-100'
           : 'pointer-events-none w-0 translate-x-full overflow-hidden border-l-0 opacity-0 lg:translate-x-0'
@@ -145,15 +151,20 @@ export default function MeetingChatSidebar({
           </h3>
         </div>
         <button
-          onClick={onClose}
-          className="rounded-lg p-1 text-zinc-500 hover:bg-zinc-100 dark:text-[#A3A3A3] dark:hover:bg-accent"
-          title="Close chat"
+          type="button"
+          onClick={() => onClose?.()}
+          className="rounded-lg p-1.5 text-zinc-500 transition-colors hover:bg-zinc-100 dark:text-[#A3A3A3] dark:hover:bg-accent"
+          title="Hide chat"
+          aria-label="Hide meeting chat"
         >
           <X size={15} />
         </button>
       </div>
 
-      <div className="w-80 flex-1 space-y-3 overflow-y-auto p-3.5">
+      <div
+        ref={listContainerRef}
+        className="min-h-0 w-80 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3.5"
+      >
         {hasMore && (
           <button
             type="button"
@@ -195,7 +206,10 @@ export default function MeetingChatSidebar({
         <div ref={listEndRef} />
       </div>
 
-      <form onSubmit={send} className="w-80 shrink-0 border-t border-zinc-200 p-3 dark:border-border">
+      <form
+        onSubmit={send}
+        className="w-80 shrink-0 border-t border-zinc-200 p-3 pb-20 dark:border-border"
+      >
         <div className="flex items-center gap-2">
           <input
             type="text"

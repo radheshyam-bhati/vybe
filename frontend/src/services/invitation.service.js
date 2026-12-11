@@ -10,6 +10,12 @@ export const invitationService = {
 
   cancel: (id) => apiPost(`/api/invitations/${id}/cancel`, {}),
 
+  createLink: (message = '') =>
+    apiPost('/api/invitations/link', { message }),
+
+  redeemLink: (token) =>
+    apiPost('/api/invitations/link/redeem', { token }),
+
   validate: (token) =>
     apiGet(`/api/invitations/validate?token=${encodeURIComponent(token)}`),
 };
