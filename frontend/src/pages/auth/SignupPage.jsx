@@ -123,7 +123,7 @@ export default function SignupPage() {
             <input
               type="text"
               required
-              placeholder="Alex Mercer"
+              placeholder="Ankit"
               autoComplete="name"
               className={inputCls}
               {...register('displayName', { required: 'Display name is required', minLength: { value: 2, message: 'At least 2 characters' } })}
@@ -139,7 +139,7 @@ export default function SignupPage() {
             <input
               type="email"
               required
-              placeholder="alex@company.com"
+              placeholder="ankit@company.com"
               autoComplete="email"
               className={inputCls}
               {...register('email', {
@@ -158,7 +158,7 @@ export default function SignupPage() {
             <input
               type="text"
               required
-              placeholder="alex_mercer"
+              placeholder="ankit"
               autoComplete="username"
               className={`${inputCls} pl-10`}
               {...register('username', {
