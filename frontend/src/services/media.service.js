@@ -4,6 +4,14 @@ import { apiPost } from './api.js';
 import { useCallStore } from '../store/callStore.js';
 import { useUiStore } from '../store/uiStore.js';
 import { signalingService } from './signaling.service.js';
+import {
+  LAYER_LIMITS,
+  getNetworkProfileHint,
+  calculateTargetLayer,
+  computeAdaptiveAudioBitrate,
+} from './networkAdaptation.js';
+
+export { getNetworkProfileHint, calculateTargetLayer };
 
 /**
  * Vybe real-time media engine (white-labeled).
@@ -66,6 +74,8 @@ function clearRoomState() {
   activeKind = null;
   currentNetworkQuality = null;
   lastAdaptedTier = null;
+  lastAudioBitrate = null;
+  lastRemoteQuality = null;
   activeSpeakerSids = new Set();
   attachedAudioElements.forEach((el) => {
     try { el.remove(); } catch {}
@@ -194,16 +204,31 @@ async function joinRoom(url, token, { kind, publishAudio, publishVideo, selected
   }
 
   const activeDevices = deviceOverrides || selectedDevices;
+  const netHint = getNetworkProfileHint();
   const { Room, RoomEvent, AudioPresets, VideoPresets } = await lkModule();
-  
-  // Build capture constraints with selected devices
+
+  // Voice-optimized Opus capture (low latency, noise/echo/voice isolation)
   const audioConstraints = activeDevices?.audioinput
     ? { deviceId: { exact: activeDevices.audioinput }, autoGainControl: true, echoCancellation: true, noiseSuppression: true, voiceIsolation: true, channelCount: 1, sampleRate: 48_000 }
     : { autoGainControl: true, echoCancellation: true, noiseSuppression: true, voiceIsolation: true, channelCount: 1, sampleRate: 48_000 };
-  
+
+  const capturePreset =
+    netHint.tier === '2g'
+      ? VideoPresets.h360
+      : netHint.tier === '3g'
+        ? VideoPresets.h720
+        : VideoPresets.h2160;
+
   const videoConstraints = activeDevices?.videoinput
-    ? { deviceId: { exact: activeDevices.videoinput }, resolution: VideoPresets.h2160.resolution, frameRate: 30 }
-    : { resolution: VideoPresets.h2160.resolution, frameRate: 30 };
+    ? { deviceId: { exact: activeDevices.videoinput }, resolution: capturePreset.resolution, frameRate: netHint.maxFps }
+    : { resolution: capturePreset.resolution, frameRate: netHint.maxFps };
+
+  const simulcastLayers =
+    netHint.tier === '2g'
+      ? [VideoPresets.h180, VideoPresets.h360]
+      : netHint.tier === '3g'
+        ? [VideoPresets.h180, VideoPresets.h360, VideoPresets.h720]
+        : [VideoPresets.h180, VideoPresets.h360, VideoPresets.h720, VideoPresets.h1080, VideoPresets.h1440];
 
   const r = new Room({
     adaptiveStream: true,
@@ -212,16 +237,16 @@ async function joinRoom(url, token, { kind, publishAudio, publishVideo, selected
     audioCaptureDefaults: audioConstraints,
     videoCaptureDefaults: videoConstraints,
     publishDefaults: {
-      audioPreset: AudioPresets.music,
-      dtx: false,
+      audioPreset: AudioPresets.speech,
+      dtx: true,
       red: true,
       simulcast: true,
       videoCodec: 'vp8',
       backupCodec: true,
-      videoEncoding: VideoPresets.h2160.encoding,
-      videoSimulcastLayers: [VideoPresets.h360, VideoPresets.h720, VideoPresets.h1080],
+      videoEncoding: capturePreset.encoding,
+      videoSimulcastLayers: simulcastLayers,
       screenShareEncoding: { maxBitrate: 3_000_000, maxFramerate: 15 },
-      degradationPreference: 'balanced',
+      degradationPreference: 'maintain-framerate',
     },
   });
 
@@ -499,10 +524,16 @@ function analyzeStats(stats) {
   else if (mos >= 2.5) { level = 'poor'; actions.push('Switching to lower video layer'); actions.push('Audio may have artifacts'); }
   else { level = 'critical'; actions.push('Audio quality severely degraded'); actions.push('Recommend audio-only mode'); }
 
-  // Auto-adapt video layer based on available bandwidth
+  // Auto-adapt video & audio layers based on available bandwidth (2G/3G -> 4K)
   const targetLayer = calculateTargetLayer(availableBitrate);
   if (room && videoStats) {
     adaptVideoLayer(targetLayer);
+  }
+  if (room && audioStats) {
+    adaptAudioBitrate(availableBitrate, packetLoss);
+  }
+  if (room && level) {
+    adaptRemoteVideoQuality(level);
   }
 
   return {
@@ -540,28 +571,12 @@ function calculateMOS(rtt, jitter, packetLoss) {
   return Math.max(1.0, Math.min(5.0, mos));
 }
 
-/**
- * Calculate target video quality tier based on available bandwidth (bps).
- * 0 = 360p (slow), 1 = 720p (fair), 2 = 1080p (good), 3 = 4K 2160p (high).
- */
-function calculateTargetLayer(availableBitrateBps) {
-  if (!availableBitrateBps || availableBitrateBps <= 0) return 2; // default 1080p before BWE warms up
-  const kbps = availableBitrateBps / 1000;
-  if (kbps < 400) return 0;       // Low: 360p
-  if (kbps < 1200) return 1;      // Medium: 720p
-  if (kbps < 4000) return 2;      // High: 1080p
-  return 3;                       // Ultra: 4K (2160p)
-}
-
-const LAYER_LIMITS = [
-  { maxBitrate: 400_000, scaleResolutionDownBy: 4 },   // 0: 360p
-  { maxBitrate: 1_500_000, scaleResolutionDownBy: 2 }, // 1: 720p
-  { maxBitrate: 3_500_000, scaleResolutionDownBy: 1.5 }, // 2: 1080p
-  { maxBitrate: 8_000_000, scaleResolutionDownBy: 1 }, // 3: 4K (2160p)
-];
+let lastAudioBitrate = null;
+let lastRemoteQuality = null;
 
 /**
- * Dynamically adapt local camera publisher encoding to match network bandwidth.
+ * Dynamically adapt local camera publisher encoding (and disable starved
+ * upper simulcast layers on 2G/3G) to match network bandwidth.
  */
 async function adaptVideoLayer(targetLayer) {
   if (!room || targetLayer === lastAdaptedTier) return;
@@ -573,17 +588,76 @@ async function adaptVideoLayer(targetLayer) {
     const params = sender.getParameters();
     if (!params?.encodings?.length) return;
 
-    const limit = LAYER_LIMITS[targetLayer] || LAYER_LIMITS[2];
-    // On simulcast, the highest encoding layer is the last active one (or single encoding when non-simulcast)
-    const topIdx = params.encodings.length - 1;
-    params.encodings[topIdx].maxBitrate = limit.maxBitrate;
-    if (params.encodings.length === 1) {
+    const limit = LAYER_LIMITS[targetLayer] || LAYER_LIMITS[3];
+    const count = params.encodings.length;
+    if (count === 1) {
+      params.encodings[0].active = true;
+      params.encodings[0].maxBitrate = limit.maxBitrate;
+      params.encodings[0].maxFramerate = limit.maxFramerate;
       params.encodings[0].scaleResolutionDownBy = limit.scaleResolutionDownBy;
+    } else {
+      // Enable simulcast layers proportionally so 2G/3G only sends the lowest active layer
+      const maxActiveLayers = targetLayer <= 0 ? 1 : targetLayer === 1 ? Math.min(2, count) : count;
+      params.encodings.forEach((enc, idx) => {
+        enc.active = idx < maxActiveLayers;
+      });
+      const topActiveIdx = maxActiveLayers - 1;
+      params.encodings[topActiveIdx].maxBitrate = limit.maxBitrate;
+      params.encodings[topActiveIdx].maxFramerate = limit.maxFramerate;
     }
     await sender.setParameters(params);
     lastAdaptedTier = targetLayer;
   } catch (e) {
     console.warn('[Media] Failed to adapt video layer:', e);
+  }
+}
+
+/**
+ * Keep voice crystal-clear and unbroken on 2G/3G by scaling Opus bitrate
+ * (16 kbps on constrained links -> 32 kbps on healthy links) while DTX+RED stay active.
+ */
+async function adaptAudioBitrate(availableBitrateBps, packetLoss) {
+  if (!room) return;
+  const targetBitrate = computeAdaptiveAudioBitrate(availableBitrateBps, packetLoss);
+  if (targetBitrate === lastAudioBitrate) return;
+  try {
+    const audioPub = room.localParticipant.getTrackPublication('microphone');
+    const sender = audioPub?.track?.sender;
+    if (!sender || typeof sender.getParameters !== 'function') return;
+    const params = sender.getParameters();
+    if (!params?.encodings?.length) return;
+    params.encodings[0].maxBitrate = targetBitrate;
+    await sender.setParameters(params);
+    lastAudioBitrate = targetBitrate;
+  } catch {
+    // non-fatal
+  }
+}
+
+/**
+ * Downscale incoming remote video quality on poor/critical links so voice
+ * stays uninterrupted and low-latency.
+ */
+async function adaptRemoteVideoQuality(level) {
+  if (!room || level === lastRemoteQuality) return;
+  lastRemoteQuality = level;
+  try {
+    const { VideoQuality } = await lkModule();
+    const target =
+      level === 'critical' || level === 'poor'
+        ? VideoQuality.LOW
+        : level === 'fair'
+          ? VideoQuality.MEDIUM
+          : VideoQuality.HIGH;
+    room.remoteParticipants.forEach((p) => {
+      p.videoTrackPublications.forEach((pub) => {
+        if (typeof pub.setVideoQuality === 'function') {
+          pub.setVideoQuality(target);
+        }
+      });
+    });
+  } catch {
+    // non-fatal
   }
 }
 
