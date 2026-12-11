@@ -222,11 +222,12 @@ export default function CallsPage() {
     });
   }, [history, historyFilter, historyQuery, conversations, me?.id]);
 
-  const { upcomingMeetings, pastMeetings } = useMemo(() => {
+  const { instantMeetings, upcomingMeetings, pastMeetings } = useMemo(() => {
     const q = meetingQuery.trim().toLowerCase();
     const filtered = meetings.filter((m) => !q || (m.title || '').toLowerCase().includes(q));
     return {
-      upcomingMeetings: filtered.filter((m) => m.status === 'ACTIVE' || m.status === 'SCHEDULED'),
+      instantMeetings: filtered.filter((m) => m.instant && (m.status === 'ACTIVE' || m.status === 'SCHEDULED')),
+      upcomingMeetings: filtered.filter((m) => !m.instant && (m.status === 'ACTIVE' || m.status === 'SCHEDULED')),
       pastMeetings: filtered.filter((m) => m.status === 'ENDED' || m.status === 'CANCELLED'),
     };
   }, [meetings, meetingQuery]);
@@ -879,9 +880,31 @@ export default function CallsPage() {
 
                       <div className="max-h-60 space-y-1.5 overflow-y-auto pr-1">
                         {filteredConversations.length === 0 ? (
-                          <p className="py-6 text-center text-xs text-muted-foreground">
-                            No matching conversations.
-                          </p>
+                          <div className="space-y-2 py-6 text-center">
+                            <p className="text-xs text-muted-foreground">
+                              No matching conversations.
+                            </p>
+                            {contactQuery.includes('/meeting/') && (
+                              <Button
+                                type="button"
+                                onClick={() => {
+                                  const raw = contactQuery.trim();
+                                  const token = raw.split('/meeting/').pop()?.split(/[?#]/)[0] || raw;
+                                  setJoinLinkInput(raw);
+                                  setJoinLinkBusy(true);
+                                  callService
+                                    .resolveMeetingLink(token)
+                                    .then((m) => joinMeeting(m))
+                                    .catch((err) => toast(err?.message || 'Meeting link is invalid or expired', 'error'))
+                                    .finally(() => setJoinLinkBusy(false));
+                                }}
+                                disabled={joinLinkBusy}
+                                className="h-8 px-3 text-xs"
+                              >
+                                <Link2 size={12} /> Join pasted meeting link
+                              </Button>
+                            )}
+                          </div>
                         ) : (
                           filteredConversations.map((c) => {
                             const name = convName(c);
@@ -1374,12 +1397,31 @@ export default function CallsPage() {
                   )}
                 </section>
 
-                {pastMeetings.length > 0 && (
+                {instantMeetings.length > 0 && (
                   <section className="space-y-3 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
-                    <h2 className="text-sm font-bold text-foreground">Meeting History</h2>
-                    <div className="space-y-2.5">{pastMeetings.map(renderMeetingCard)}</div>
+                    <div>
+                      <h2 className="text-sm font-bold text-foreground">Active Instant Links</h2>
+                      <p className="text-xs text-muted-foreground">
+                        Ad-hoc links expire automatically after 15 minutes if unused or once everyone leaves.
+                      </p>
+                    </div>
+                    <div className="space-y-2.5">{instantMeetings.map(renderMeetingCard)}</div>
                   </section>
                 )}
+
+                <section className="space-y-3 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-sm font-bold text-foreground">Meeting History</h2>
+                    <span className="text-xs text-muted-foreground">{pastMeetings.length}</span>
+                  </div>
+                  {pastMeetings.length === 0 ? (
+                    <p className="py-4 text-center text-xs text-muted-foreground">
+                      Ended and expired meetings will appear here.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5">{pastMeetings.map(renderMeetingCard)}</div>
+                  )}
+                </section>
               </div>
             </div>
           )}

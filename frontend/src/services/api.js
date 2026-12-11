@@ -51,7 +51,7 @@ export async function ensureCsrfToken() {
     csrfStore().set(cookieToken);
     return cookieToken;
   }
-  if (!csrfStore().get()) await fetchCsrfToken();
+  await fetchCsrfToken();
   return readXsrfCookie() || csrfStore().get();
 }
 

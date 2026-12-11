@@ -113,9 +113,10 @@ public class MeetingController {
         boolean isMember = meeting.getConversationId() != null
                 && memberRepository.findByConversationIdAndUserId(meeting.getConversationId(), user.getId()).isPresent();
         String joinToken = body.get("joinToken");
-        boolean hasValidJoinToken = joinToken != null
-                && !joinToken.isBlank()
-                && ("/meeting/" + joinToken).equals(meeting.getJoinUrl());
+        String cleanJoinToken = joinToken != null ? joinToken.trim() : null;
+        boolean hasValidJoinToken = cleanJoinToken != null
+                && !cleanJoinToken.isBlank()
+                && ("/meeting/" + cleanJoinToken).equals(meeting.getJoinUrl());
         if (!isCreator && !isMember && !hasValidJoinToken) {
             return ResponseEntity.status(403).body(Map.of("success", false, "message", "Not part of this meeting."));
         }
@@ -660,7 +661,8 @@ public class MeetingController {
         if (opt.isEmpty()) {
             return ResponseEntity.status(404).body(Map.of("success", false, "message", "Meeting not found."));
         }
-        var callerOpt = resolveMeetingCaller(opt.get(), request);
+        Meeting meeting = opt.get();
+        var callerOpt = resolveMeetingCaller(meeting, request);
         if (callerOpt.isEmpty()) {
             return ResponseEntity.status(403).body(Map.of("success", false, "message", "Not authorized."));
         }
@@ -673,6 +675,14 @@ public class MeetingController {
                 mp.setLeftAt(Instant.now());
                 participantRepository.save(mp);
             });
+            if (meeting.isInstant()
+                    && !"ENDED".equals(meeting.getStatus())
+                    && !"CANCELLED".equals(meeting.getStatus())
+                    && participantRepository.countByMeetingIdAndLeftAtIsNull(id) == 0) {
+                meeting.setStatus("ENDED");
+                meeting.setEndTime(Instant.now());
+                meetingRepository.save(meeting);
+            }
         }
         return ResponseEntity.ok(Map.of("success", true));
     }

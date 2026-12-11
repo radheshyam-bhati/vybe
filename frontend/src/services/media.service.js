@@ -188,20 +188,21 @@ export async function joinMeetingAsGuest(joinToken, displayName, email = '', opt
   return data;
 }
 
-async function joinRoom(url, token, { kind, publishAudio, publishVideo, selectedDevices, skipSignaling = false }) {
+async function joinRoom(url, token, { kind, publishAudio, publishVideo, selectedDevices: deviceOverrides, skipSignaling = false }) {
   if (room) {
     throw new Error('Already in a call');
   }
 
+  const activeDevices = deviceOverrides || selectedDevices;
   const { Room, RoomEvent, AudioPresets, VideoPresets } = await lkModule();
   
   // Build capture constraints with selected devices
-  const audioConstraints = selectedDevices?.audioinput
-    ? { deviceId: { exact: selectedDevices.audioinput }, autoGainControl: true, echoCancellation: true, noiseSuppression: true, voiceIsolation: true, channelCount: 1, sampleRate: 48_000 }
+  const audioConstraints = activeDevices?.audioinput
+    ? { deviceId: { exact: activeDevices.audioinput }, autoGainControl: true, echoCancellation: true, noiseSuppression: true, voiceIsolation: true, channelCount: 1, sampleRate: 48_000 }
     : { autoGainControl: true, echoCancellation: true, noiseSuppression: true, voiceIsolation: true, channelCount: 1, sampleRate: 48_000 };
   
-  const videoConstraints = selectedDevices?.videoinput
-    ? { deviceId: { exact: selectedDevices.videoinput }, resolution: VideoPresets.h2160.resolution, frameRate: 30 }
+  const videoConstraints = activeDevices?.videoinput
+    ? { deviceId: { exact: activeDevices.videoinput }, resolution: VideoPresets.h2160.resolution, frameRate: 30 }
     : { resolution: VideoPresets.h2160.resolution, frameRate: 30 };
 
   const r = new Room({
@@ -234,7 +235,7 @@ async function joinRoom(url, token, { kind, publishAudio, publishVideo, selected
       audioEl.style.display = 'none';
       document.body.appendChild(audioEl);
       attachedAudioElements.set(track.sid, audioEl);
-      if (selectedDevices.audiooutput && typeof audioEl.setSinkId === 'function') {
+      if (selectedDevices?.audiooutput && typeof audioEl.setSinkId === 'function') {
         audioEl.setSinkId(selectedDevices.audiooutput).catch(() => {});
       }
       emitParticipantsSnapshot(r);
@@ -358,9 +359,9 @@ async function joinRoom(url, token, { kind, publishAudio, publishVideo, selected
   activeKind = kind;
 
   // Set audio output device if selected
-  if (selectedDevices?.audiooutput && r.localParticipant) {
+  if (activeDevices?.audiooutput && r.localParticipant) {
     try {
-      await r.localParticipant.setAudioOutput(selectedDevices.audiooutput);
+      await r.localParticipant.setAudioOutput(activeDevices.audiooutput);
     } catch (e) {
       console.warn('[Media] Failed to set audio output device:', e);
     }
@@ -840,7 +841,7 @@ export function getSubscribedMediaTracks() {
       audioEl.style.display = 'none';
       document.body.appendChild(audioEl);
       attachedAudioElements.set(micPub.track.sid, audioEl);
-      if (selectedDevices.audiooutput && typeof audioEl.setSinkId === 'function') {
+      if (selectedDevices?.audiooutput && typeof audioEl.setSinkId === 'function') {
         audioEl.setSinkId(selectedDevices.audiooutput).catch(() => {});
       }
     }
