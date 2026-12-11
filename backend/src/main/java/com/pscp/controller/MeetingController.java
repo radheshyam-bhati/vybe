@@ -359,20 +359,33 @@ public class MeetingController {
                     user.getDisplayName(),
                     startStr);
             if (!sent) allSent = false;
-            results.add(Map.of("email", targetEmail, "sent", sent));
-
+            
+            // Always try to create in-app notification for registered users
+            boolean inAppDelivered = false;
             if (userRepository != null && notificationService != null) {
-                userRepository.findByEmail(targetEmail.toLowerCase()).ifPresent(invitedUser ->
-                        notificationService.createNotification(
-                                invitedUser.getId(),
-                                "meeting_invite",
-                                "Meeting invite: " + meeting.getTitle(),
-                                user.getDisplayName() + " invited you to join a Vybe meeting.",
-                                meeting.getId(),
-                                "MEETING"
-                        )
-                );
+                inAppDelivered = userRepository.findByEmail(targetEmail.toLowerCase())
+                        .map(invitedUser -> {
+                            notificationService.createNotification(
+                                    invitedUser.getId(),
+                                    "meeting_invite",
+                                    "Meeting invite: " + meeting.getTitle(),
+                                    user.getDisplayName() + " invited you to join a Vybe meeting.",
+                                    meeting.getId(),
+                                    "MEETING"
+                            );
+                            return true;
+                        })
+                        .orElse(false);
             }
+            
+            // If email not sent but user exists, still count as delivered via in-app
+            boolean delivered = sent || inAppDelivered;
+            results.add(Map.of(
+                "email", targetEmail, 
+                "sent", sent, 
+                "inAppDelivered", inAppDelivered,
+                "delivered", delivered
+            ));
         }
 
         return ResponseEntity.ok(Map.of("success", true, "data", Map.of("sent", allSent, "results", results)));

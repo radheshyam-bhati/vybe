@@ -208,3 +208,11 @@ vybe:
     url: ${LIVEKIT_URL:}
     api-key: ${LIVEKIT_API_KEY:}
     api-secret: ${LIVEKIT_API_SECRET:}
+
+  stt:
+    # Speech-to-text via Groq Whisper (server-side proxy)
+    # Groq free tier: 20 RPM, 2000 req/day, min 10s billable, 25 MB max
+    groq:
+      api-key: ${GROQ_API_KEY:}
+      api-url: ${GROQ_API_URL:https://api.groq.com/openai/v1}
+      model: ${GROQ_STT_MODEL:whisper-large-v3-turbo}

@@ -145,4 +145,52 @@ public class RedisRateLimitService {
         fallbackCounters.remove(userId);
         fallbackLockExpiry.remove(userId);
     }
+
+    /**
+     * Try to acquire a rate limit slot (returns true if allowed, false if rate limited)
+     * Uses sliding window with Redis or in-memory fallback
+     */
+    public boolean tryAcquire(String key, int maxRequests, long windowMillis) {
+        if (redisAvailable) {
+            try {
+                String redisKey = RATE_LIMIT_PREFIX + key;
+                Long count = redisTemplate.opsForValue().increment(redisKey);
+                if (count == null) count = 1L;
+                if (count == 1) {
+                    redisTemplate.expire(redisKey, Duration.ofMillis(windowMillis));
+                }
+                if (count > maxRequests) {
+                    // Decrement since we're over limit
+                    redisTemplate.opsForValue().decrement(redisKey);
+                    return false;
+                }
+                redisConnection.markAvailable();
+                return true;
+            } catch (Exception e) {
+                log.warn("Redis tryAcquire failed, falling back to in-memory: {}", e.getMessage());
+                redisAvailable = false;
+            }
+        }
+
+        return fallbackTryAcquire(key, maxRequests, windowMillis);
+    }
+
+    private synchronized boolean fallbackTryAcquire(String key, int maxRequests, long windowMillis) {
+        long now = System.currentTimeMillis();
+        long windowStart = fallbackWindows.getOrDefault(key, now);
+
+        if (now - windowStart >= windowMillis) {
+            fallbackWindows.put(key, now);
+            fallbackCounters.put(key, new AtomicInteger(1));
+            return true;
+        }
+
+        int count = fallbackCounters.getOrDefault(key, new AtomicInteger(0)).incrementAndGet();
+        if (count > maxRequests) {
+            // Decrement since we're over limit
+            fallbackCounters.get(key).decrementAndGet();
+            return false;
+        }
+        return true;
+    }
 }
