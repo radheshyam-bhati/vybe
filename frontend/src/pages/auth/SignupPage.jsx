@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
-import { User, Mail, Lock, ShieldCheck, Sparkles } from 'lucide-react';
+import { User, Mail, Lock, Eye, EyeOff, ShieldCheck, Sparkles } from 'lucide-react';
 import { authService } from '../../services/auth.service.js';
 import { invitationService } from '../../services/invitation.service.js';
 import { useAuthStore } from '../../store/authStore.js';
@@ -9,7 +9,7 @@ import { useUiStore } from '../../store/uiStore.js';
 import GoogleButton from '../../components/ui/GoogleButton.jsx';
 
 const inputCls =
-  'w-full rounded-lg border border-border bg-input py-2.5 pr-4 pl-10 text-sm text-primary placeholder:text-muted-foreground transition-all focus:border-border focus:ring-1 focus:ring-ring focus:outline-none';
+  'h-12 w-full rounded-xl border border-border bg-input pr-4 pl-10 text-sm text-foreground placeholder:text-muted-foreground transition-all duration-200 hover:border-foreground/30 focus:border-ring focus:ring-2 focus:ring-ring/20 focus:outline-none disabled:opacity-50';
 
 function FieldIcon({ children }) {
   return (
@@ -27,6 +27,8 @@ export default function SignupPage() {
   const googleLogin = useAuthStore((s) => s.googleLogin);
   const toast = useUiStore((s) => s.toast);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
 
   const { register, handleSubmit, setValue, formState: { errors, isSubmitting }, getValues } = useForm({
     defaultValues: { email: params.get('email') || '' }
@@ -81,9 +83,9 @@ export default function SignupPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-2">
-        <h2 className="font-heading text-2xl font-bold tracking-tight text-primary">Create Account</h2>
+    <div className="space-y-5">
+      <div className="space-y-1.5">
+        <h2 className="font-heading text-2xl font-bold tracking-tight text-foreground">Create Account</h2>
         <p className="text-xs text-muted-foreground">
           Join Vybe and claim your custom workspace and display handle.
         </p>
@@ -173,11 +175,11 @@ export default function SignupPage() {
           <div className="relative">
             <FieldIcon><Lock size={15} /></FieldIcon>
             <input
-              type="password"
+              type={showPassword ? 'text' : 'password'}
               required
               placeholder="Min. 12 chars (A-Z, a-z, 0-9, !@#$)"
               autoComplete="new-password"
-              className={inputCls}
+              className={`${inputCls} pr-10`}
               {...register('password', {
                 required: 'Password is required',
                 validate: (v) =>
@@ -190,6 +192,14 @@ export default function SignupPage() {
                     : 'Min. 12 chars with uppercase, lowercase, number, and symbol'
               })}
             />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              className="absolute top-1/2 right-3 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground"
+            >
+              {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+            </button>
           </div>
           {errors.password && <p className="text-xs text-destructive">{errors.password.message}</p>}
         </div>
@@ -199,40 +209,48 @@ export default function SignupPage() {
           <div className="relative">
             <FieldIcon><Lock size={15} /></FieldIcon>
             <input
-              type="password"
+              type={showConfirm ? 'text' : 'password'}
               required
               placeholder="Repeat your password"
               autoComplete="new-password"
-              className={inputCls}
+              className={`${inputCls} pr-10`}
               {...register('confirm', {
                 required: 'Please confirm your password',
                 validate: (v) => v === getValues('password') || 'Passwords do not match'
               })}
             />
+            <button
+              type="button"
+              onClick={() => setShowConfirm((v) => !v)}
+              aria-label={showConfirm ? 'Hide confirm password' : 'Show confirm password'}
+              className="absolute top-1/2 right-3 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground"
+            >
+              {showConfirm ? <EyeOff size={15} /> : <Eye size={15} />}
+            </button>
           </div>
           {errors.confirm && <p className="text-xs text-destructive">{errors.confirm.message}</p>}
         </div>
 
         <div className="text-xs leading-relaxed text-muted-foreground">
           By signing up, you agree to our{' '}
-          <Link to="/login" className="text-primary hover:underline">Terms of Service</Link> and{' '}
-          <Link to="/login" className="text-primary hover:underline">Privacy Policy</Link>.
+          <Link to="/login" className="font-medium text-foreground hover:underline">Terms of Service</Link> and{' '}
+          <Link to="/login" className="font-medium text-foreground hover:underline">Privacy Policy</Link>.
         </div>
 
         <button
           type="submit"
           disabled={isSubmitting}
-          className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 py-3 text-sm font-semibold text-white shadow-md shadow-brand-600/25 transition-all hover:bg-brand-500 active:scale-[0.99] disabled:opacity-50"
+          className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-[0.99] disabled:opacity-50"
         >
-          <span>{isSubmitting ? 'Creating account…' : 'Generate Cryptographic Profile'}</span>
+          <span>{isSubmitting ? 'Creating account…' : 'Create Account'}</span>
           <ShieldCheck size={16} />
         </button>
       </form>
 
-      <div className="pt-2 text-center">
+      <div className="pt-1 text-center">
         <p className="text-xs text-muted-foreground">
           Already have an account?{' '}
-          <Link to="/login" className="font-semibold text-primary hover:underline">Sign In</Link>
+          <Link to="/login" className="font-semibold text-foreground hover:underline">Sign In</Link>
         </p>
       </div>
     </div>

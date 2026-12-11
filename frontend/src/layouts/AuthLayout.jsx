@@ -17,7 +17,7 @@ export default function AuthLayout() {
   const isSignup = pathname.startsWith('/signup');
 
   return (
-    <div className="relative flex min-h-dvh w-full flex-col overflow-x-hidden bg-background font-sans text-foreground antialiased lg:h-dvh lg:overflow-hidden">
+    <div className="relative flex min-h-dvh w-full flex-col overflow-x-hidden bg-background font-sans text-foreground antialiased">
       {/* Multi-layered Atmospheric Depth Background (zero pink/violet) */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
         <div
@@ -99,17 +99,17 @@ export default function AuthLayout() {
       </header>
 
       {/* Main Content Grid */}
-      <main className="relative z-10 mx-auto flex min-h-0 w-full max-w-7xl flex-1 items-center justify-center px-4 py-4 sm:px-6 lg:px-8 lg:py-4">
-        <div className="grid w-full grid-cols-1 items-center gap-6 lg:grid-cols-12 lg:gap-10">
-          {/* Left Column: Animated Communication Showcase */}
-          <div className="order-2 lg:order-1 lg:col-span-7">
+      <main className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 items-center justify-center px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <div className="grid w-full grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
+          {/* Left Column: Animated Communication Showcase (hidden on small mobile to keep form first) */}
+          <div className="order-2 hidden md:block lg:order-1 lg:col-span-7">
             <VybeHeroShowcase />
           </div>
 
           {/* Right Column: Interactive Auth Card */}
           <div className="order-1 flex justify-center lg:order-2 lg:col-span-5">
-            <div className="relative w-full max-w-md overflow-hidden rounded-3xl border border-border bg-card/95 p-5 shadow-2xl shadow-black/15 backdrop-blur-xl transition-all duration-300 hover:border-foreground/30 sm:p-6 dark:shadow-black/60">
-              <div className="absolute top-0 right-0 left-0 h-px bg-gradient-to-r from-transparent via-primary/50 to-transparent" />
+            <div className="relative w-full max-w-[460px] rounded-3xl border border-border bg-card/95 p-7 shadow-2xl shadow-black/15 backdrop-blur-xl transition-all duration-300 hover:border-foreground/30 sm:p-8 dark:shadow-black/60">
+              <div className="absolute top-0 right-6 left-6 h-px bg-gradient-to-r from-transparent via-primary/40 to-transparent" />
               <Outlet />
             </div>
           </div>
