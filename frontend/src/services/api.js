@@ -39,9 +39,20 @@ async function fetchCsrfToken() {
   return csrfInFlight;
 }
 
+function readXsrfCookie() {
+  if (typeof document === 'undefined') return null;
+  const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
 export async function ensureCsrfToken() {
+  const cookieToken = readXsrfCookie();
+  if (cookieToken) {
+    csrfStore().set(cookieToken);
+    return cookieToken;
+  }
   if (!csrfStore().get()) await fetchCsrfToken();
-  return csrfStore().get();
+  return readXsrfCookie() || csrfStore().get();
 }
 
 /**
@@ -60,7 +71,7 @@ export async function api(method, path, { body, headers = {}, formData, raw = fa
   }
 
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method.toUpperCase())) {
-    const token = csrfStore().get();
+    const token = readXsrfCookie() || csrfStore().get();
     if (token) config.headers[csrfStore().getHeader()] = token;
   }
 
@@ -70,8 +81,9 @@ export async function api(method, path, { body, headers = {}, formData, raw = fa
   if (res.status === 403 && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method.toUpperCase())) {
     csrfStore().clear();
     const fresh = await fetchCsrfToken();
-    if (fresh) {
-      config.headers[csrfStore().getHeader()] = fresh;
+    const retryToken = readXsrfCookie() || fresh;
+    if (retryToken) {
+      config.headers[csrfStore().getHeader()] = retryToken;
       res = await fetch(`${API_BASE}${path}`, config);
     }
   }
