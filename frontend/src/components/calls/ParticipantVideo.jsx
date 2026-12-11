@@ -96,12 +96,12 @@ export default function ParticipantVideo({
 
   return (
     <div
-      className={`relative flex h-full w-full items-center justify-center overflow-hidden border bg-[#0A0A0A] transition-all duration-200 ${
+      className={`relative flex h-full w-full items-center justify-center overflow-hidden border bg-secondary transition-all duration-200 ${
         compact ? 'rounded-xl' : 'rounded-2xl shadow-sm'
       } ${
         isSpeaking
-          ? 'border-[#35C98A] ring-2 ring-[#35C98A]/35'
-          : 'border-zinc-200/80 dark:border-[#292929]'
+          ? 'border-success ring-2 ring-[#35C98A]/35'
+          : 'border-zinc-200/80 dark:border-border'
       }`}
     >
       {hasVideo ? (
@@ -135,7 +135,7 @@ export default function ParticipantVideo({
           compact ? 'inset-x-1.5 bottom-1.5 justify-between px-2 py-0.5 text-[10px]' : 'bottom-3 left-3 px-3 py-1 text-xs font-medium'
         }`}
       >
-        <span className={compact ? 'truncate' : 'max-w-[160px] truncate'}>
+        <span className={compact ? 'truncate' : 'max-w-40 truncate'}>
           {isLocal ? 'You' : name}
         </span>
         <span className="flex items-center gap-1">

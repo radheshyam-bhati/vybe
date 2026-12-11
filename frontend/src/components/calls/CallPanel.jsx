@@ -454,7 +454,7 @@ export default function CallPanel() {
       ref={stageRef}
       onMouseMove={resetAutoHideTimer}
       onTouchStart={resetAutoHideTimer}
-      className="fixed inset-0 z-40 flex flex-col bg-zinc-50 text-zinc-900 dark:bg-[#050505] dark:text-white"
+      className="fixed inset-0 z-40 flex flex-col bg-zinc-50 text-zinc-900 dark:bg-background dark:text-white"
     >
       {!immersiveMode && (
         <MeetingHeader
@@ -475,9 +475,9 @@ export default function CallPanel() {
       )}
 
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-zinc-100 dark:bg-[#050505]">
+        <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-zinc-100 dark:bg-background">
           {!connected && (
-            <div className="flex items-center justify-center gap-2 border-b border-zinc-200 bg-white/90 px-4 py-2 text-xs text-zinc-700 dark:border-[#292929] dark:bg-[#111111] dark:text-[#A3A3A3]">
+            <div className="flex items-center justify-center gap-2 border-b border-zinc-200 bg-white/90 px-4 py-2 text-xs text-zinc-700 dark:border-border dark:bg-card dark:text-[#A3A3A3]">
               <Spinner size={14} />
               <span>Connecting to real-time media room…</span>
             </div>
@@ -525,20 +525,20 @@ export default function CallPanel() {
           </div>
 
           {confirmEndAll && (
-            <div className="fixed inset-x-0 bottom-24 z-40 mx-auto flex w-fit max-w-[92vw] flex-wrap items-center gap-3 rounded-2xl border border-[#EF5555]/40 bg-white/95 px-4 py-2.5 text-xs shadow-2xl backdrop-blur-xl dark:bg-[#181818]/95">
+            <div className="fixed inset-x-0 bottom-24 z-40 mx-auto flex w-fit max-w-[92vw] flex-wrap items-center gap-3 rounded-2xl border border-destructive/40 bg-white/95 px-4 py-2.5 text-xs shadow-2xl backdrop-blur-xl dark:bg-[#181818]/95">
               <span className="font-medium">
                 End this meeting for all {totalParticipants} participants?
               </span>
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setConfirmEndAll(false)}
-                  className="rounded-lg border border-zinc-200 px-3 py-1.5 font-medium hover:bg-zinc-100 dark:border-[#292929] dark:hover:bg-[#222222]"
+                  className="rounded-lg border border-zinc-200 px-3 py-1.5 font-medium hover:bg-zinc-100 dark:border-border dark:hover:bg-accent"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={endMeetingForAll}
-                  className="rounded-lg bg-[#EF5555] px-3 py-1.5 font-semibold text-white hover:opacity-90"
+                  className="rounded-lg bg-destructive px-3 py-1.5 font-semibold text-white hover:opacity-90"
                 >
                   End for All
                 </button>

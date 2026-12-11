@@ -30,13 +30,13 @@ export default function AuthLayout() {
         />
         {/* Slow-drifting mesh gradient wash for ambient depth */}
         <div className="vybe-mesh-drift absolute inset-[-15%] opacity-70 dark:opacity-100">
-          <div className="absolute top-[8%] left-[12%] h-[420px] w-[560px] rounded-full bg-blue-500/[0.07] blur-3xl dark:bg-white/[0.04]" />
-          <div className="absolute top-[35%] right-[8%] h-[380px] w-[480px] rounded-full bg-violet-500/[0.06] blur-3xl dark:bg-white/[0.03]" />
-          <div className="absolute bottom-[5%] left-[38%] h-[340px] w-[520px] rounded-full bg-indigo-500/[0.05] blur-3xl dark:bg-white/[0.025]" />
+          <div className="absolute top-[8%] left-[12%] h-105 w-140 rounded-full bg-blue-500/7 blur-3xl dark:bg-white/4" />
+          <div className="absolute top-[35%] right-[8%] h-95 w-120 rounded-full bg-violet-500/6 blur-3xl dark:bg-white/3" />
+          <div className="absolute bottom-[5%] left-[38%] h-85 w-130 rounded-full bg-indigo-500/5 blur-3xl dark:bg-white/2.5" />
         </div>
-        <div className="vybe-orb-drift absolute -top-36 -left-24 h-[460px] w-[460px] rounded-full bg-blue-500/14 blur-3xl dark:bg-white/[0.04]" />
-        <div className="vybe-orb-drift absolute top-1/3 -right-28 h-[420px] w-[420px] rounded-full bg-sky-500/12 blur-3xl [animation-delay:3s] dark:bg-white/[0.03]" />
-        <div className="vybe-orb-drift absolute -bottom-36 left-1/3 h-[380px] w-[380px] rounded-full bg-violet-500/10 blur-3xl [animation-delay:6s] dark:bg-white/[0.03]" />
+        <div className="vybe-orb-drift absolute -top-36 -left-24 h-115 w-115 rounded-full bg-blue-500/14 blur-3xl dark:bg-white/4" />
+        <div className="vybe-orb-drift absolute top-1/3 -right-28 h-105 w-105 rounded-full bg-sky-500/12 blur-3xl [animation-delay:3s] dark:bg-white/3" />
+        <div className="vybe-orb-drift absolute -bottom-36 left-1/3 h-95 w-95 rounded-full bg-violet-500/10 blur-3xl [animation-delay:6s] dark:bg-white/3" />
         {/* Sparse floating ambient particles */}
         {[
           { top: '18%', left: '22%', size: 4, delay: '0s', bg: 'bg-blue-400 dark:bg-white/40', glow: 'rgba(255,255,255,0.25)' },
@@ -108,8 +108,8 @@ export default function AuthLayout() {
 
           {/* Right Column: Interactive Auth Card */}
           <div className="order-1 flex justify-center lg:order-2 lg:col-span-5">
-            <div className="relative w-full max-w-[460px] rounded-3xl border border-border bg-card/95 p-7 shadow-2xl shadow-black/15 backdrop-blur-xl transition-all duration-300 hover:border-foreground/30 sm:p-8 dark:shadow-black/60">
-              <div className="absolute top-0 right-6 left-6 h-px bg-gradient-to-r from-transparent via-primary/40 to-transparent" />
+            <div className="relative w-full max-w-115 rounded-3xl border border-border bg-card/95 p-7 shadow-2xl shadow-black/15 backdrop-blur-xl transition-all duration-300 hover:border-foreground/30 sm:p-8 dark:shadow-black/60">
+              <div className="absolute top-0 right-6 left-6 h-px bg-linear-to-r from-transparent via-primary/40 to-transparent" />
               <Outlet />
             </div>
           </div>

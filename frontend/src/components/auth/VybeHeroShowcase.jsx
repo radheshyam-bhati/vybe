@@ -127,16 +127,16 @@ export default function VybeHeroShowcase() {
 
       {/* Animated Product Workflow Showcase (Desktop & Tablet) */}
       <div
-        className="vybe-enter relative hidden h-[305px] w-full overflow-hidden rounded-3xl border border-border bg-gradient-to-b from-card/95 to-secondary/90 p-4 shadow-2xl shadow-black/20 backdrop-blur-xl sm:block"
+        className="vybe-enter relative hidden h-76.25 w-full overflow-hidden rounded-3xl border border-border bg-linear-to-b from-card/95 to-secondary/90 p-4 shadow-2xl shadow-black/20 backdrop-blur-xl sm:block"
         aria-label="Interactive workflow preview of Vybe messaging, 4K video calling, and encrypted audio"
       >
         {/* Top glass highlight */}
-        <div className="pointer-events-none absolute top-0 right-10 left-10 h-px bg-gradient-to-r from-transparent via-blue-400/50 to-transparent" />
+        <div className="pointer-events-none absolute top-0 right-10 left-10 h-px bg-linear-to-r from-transparent via-primary/40 to-transparent" />
 
-        {/* Layered depth lighting (pure blue/sky) */}
-        <div className="pointer-events-none absolute top-1/2 left-1/2 h-56 w-56 -translate-x-1/2 -translate-y-1/2 rounded-full bg-blue-500/15 blur-3xl" />
-        <div className="pointer-events-none absolute -top-20 -left-16 h-52 w-52 rounded-full bg-blue-500/12 blur-3xl vybe-orb-drift" />
-        <div className="pointer-events-none absolute -right-16 -bottom-20 h-52 w-52 rounded-full bg-violet-500/12 blur-3xl vybe-orb-drift" />
+        {/* Layered depth lighting */}
+        <div className="pointer-events-none absolute top-1/2 left-1/2 h-56 w-56 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/10 blur-3xl" />
+        <div className="pointer-events-none absolute -top-20 -left-16 h-52 w-52 rounded-full bg-primary/8 blur-3xl vybe-orb-drift" />
+        <div className="pointer-events-none absolute -right-16 -bottom-20 h-52 w-52 rounded-full bg-primary/6 blur-3xl vybe-orb-drift" />
 
         {/* Subtle structural dot grid */}
         <div
@@ -251,7 +251,7 @@ export default function VybeHeroShowcase() {
         </svg>
 
         {/* Central Hub & 4 Workflow Nodes */}
-        <div className="relative z-10 flex h-[272px] items-center justify-center">
+        <div className="relative z-10 flex h-68 items-center justify-center">
           {/* Central VYBE Core Hub with breathing float, glowing halo, rotating orbital rings & sonar pulse */}
           <div className="vybe-core-breathe relative flex flex-col items-center justify-center">
             {/* Breathing neutral halo behind the core */}

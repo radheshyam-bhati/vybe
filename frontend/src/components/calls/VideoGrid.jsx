@@ -105,7 +105,7 @@ export default function VideoGrid({
               {isMeeting && (
                 <button
                   onClick={onOpenInvite}
-                  className="ml-1 inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#080808] transition-opacity hover:opacity-90"
+                  className="ml-1 inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-primary-foreground transition-opacity hover:opacity-90"
                 >
                   <UserPlus size={11} />
                   <span>Invite</span>

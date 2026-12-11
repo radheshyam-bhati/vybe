@@ -53,13 +53,13 @@ export default function MeetingToolbar({
             : 'pointer-events-none translate-y-6 opacity-0'
         }`}
       >
-        <div className="pointer-events-auto relative flex flex-wrap items-center justify-center gap-1.5 rounded-full border border-zinc-200/90 bg-white/90 px-3 py-2 shadow-xl backdrop-blur-xl dark:border-[#292929] dark:bg-[#111111]/95 sm:gap-2 sm:px-4">
+        <div className="pointer-events-auto relative flex flex-wrap items-center justify-center gap-1.5 rounded-full border border-zinc-200/90 bg-white/90 px-3 py-2 shadow-xl backdrop-blur-xl dark:border-border dark:bg-card/95 sm:gap-2 sm:px-4">
           <button
             onClick={onToggleMute}
             className={`inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-all active:scale-95 ${
               muted
-                ? 'bg-[#EF5555]/15 text-[#EF5555] hover:bg-[#EF5555]/25'
-                : 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:bg-[#181818] dark:text-white dark:hover:bg-[#222222]'
+                ? 'bg-destructive/15 text-destructive hover:bg-destructive/25'
+                : 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:bg-[#181818] dark:text-white dark:hover:bg-accent'
             }`}
             title={muted ? 'Unmute microphone' : 'Mute microphone'}
           >
@@ -71,8 +71,8 @@ export default function MeetingToolbar({
             onClick={onToggleVideo}
             className={`inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-all active:scale-95 ${
               videoOff
-                ? 'bg-[#EF5555]/15 text-[#EF5555] hover:bg-[#EF5555]/25'
-                : 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:bg-[#181818] dark:text-white dark:hover:bg-[#222222]'
+                ? 'bg-destructive/15 text-destructive hover:bg-destructive/25'
+                : 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:bg-[#181818] dark:text-white dark:hover:bg-accent'
             }`}
             title={videoOff ? 'Turn camera on' : 'Turn camera off'}
           >
@@ -84,8 +84,8 @@ export default function MeetingToolbar({
             onClick={onToggleScreenShare}
             className={`inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-all active:scale-95 ${
               screenShare
-                ? 'bg-[#35C98A] text-[#080808] hover:opacity-90'
-                : 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:bg-[#181818] dark:text-white dark:hover:bg-[#222222]'
+                ? 'bg-success text-primary-foreground hover:opacity-90'
+                : 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:bg-[#181818] dark:text-white dark:hover:bg-accent'
             }`}
             title={screenShare ? 'Stop screen share' : 'Share screen'}
           >
@@ -95,7 +95,7 @@ export default function MeetingToolbar({
 
           <button
             onClick={onOpenInvite}
-            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-zinc-100 px-3.5 text-xs font-medium text-zinc-900 transition-all hover:bg-zinc-200 active:scale-95 dark:bg-[#181818] dark:text-white dark:hover:bg-[#222222]"
+            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-zinc-100 px-3.5 text-xs font-medium text-zinc-900 transition-all hover:bg-zinc-200 active:scale-95 dark:bg-[#181818] dark:text-white dark:hover:bg-accent"
             title="Invite participants"
           >
             <UserPlus size={18} />
@@ -106,8 +106,8 @@ export default function MeetingToolbar({
             onClick={onToggleSidebar}
             className={`inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-all active:scale-95 ${
               sidebarVisible
-                ? 'bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-[#080808] dark:hover:bg-zinc-200'
-                : 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:bg-[#181818] dark:text-white dark:hover:bg-[#222222]'
+                ? 'bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-primary-foreground dark:hover:bg-zinc-200'
+                : 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:bg-[#181818] dark:text-white dark:hover:bg-accent'
             }`}
             title={sidebarVisible ? 'Hide participants' : 'Show participants'}
           >
@@ -120,8 +120,8 @@ export default function MeetingToolbar({
               onClick={onToggleMoreMenu}
               className={`inline-flex h-10 w-10 items-center justify-center rounded-full transition-all active:scale-95 ${
                 showMoreMenu
-                  ? 'bg-zinc-900 text-white dark:bg-white dark:text-[#080808]'
-                  : 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:bg-[#181818] dark:text-white dark:hover:bg-[#222222]'
+                  ? 'bg-zinc-900 text-white dark:bg-white dark:text-primary-foreground'
+                  : 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:bg-[#181818] dark:text-white dark:hover:bg-accent'
               }`}
               title="More settings"
             >
@@ -129,36 +129,36 @@ export default function MeetingToolbar({
             </button>
 
             {showMoreMenu && (
-              <div className="absolute right-0 bottom-13 z-50 w-56 rounded-2xl border border-zinc-200 bg-white p-1.5 text-xs shadow-2xl dark:border-[#292929] dark:bg-[#181818]">
+              <div className="absolute right-0 bottom-13 z-50 w-56 rounded-2xl border border-zinc-200 bg-white p-1.5 text-xs shadow-2xl dark:border-border dark:bg-[#181818]">
                 <button
                   onClick={onOpenDevices}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-[#222222]"
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-accent"
                 >
                   <SlidersHorizontal size={14} className="text-zinc-700 dark:text-white" />
                   <span>Audio &amp; Video Devices</span>
                 </button>
                 <button
                   onClick={onOpenShareOptions}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-[#222222]"
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-accent"
                 >
                   <Settings2 size={14} className="text-zinc-700 dark:text-white" />
                   <span>Share Quality &amp; Options</span>
                 </button>
                 <button
                   onClick={onToggleAutoHide}
-                  className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-[#222222]"
+                  className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-accent"
                 >
                   <span className="flex items-center gap-2.5">
                     <EyeOff size={14} className="text-zinc-700 dark:text-white" />
                     <span>Auto-hide toolbar</span>
                   </span>
-                  <span className={`text-[10px] font-semibold ${autoHideEnabled ? 'text-[#35C98A]' : 'text-[#737373]'}`}>
+                  <span className={`text-[10px] font-semibold ${autoHideEnabled ? 'text-success' : 'text-muted-foreground'}`}>
                     {autoHideEnabled ? 'ON' : 'OFF'}
                   </span>
                 </button>
                 <button
                   onClick={onToggleImmersive}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-[#222222]"
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-accent"
                 >
                   <Presentation size={14} className="text-zinc-700 dark:text-white" />
                   <span>Immersive Presentation</span>
@@ -167,11 +167,11 @@ export default function MeetingToolbar({
             )}
           </div>
 
-          <div className="mx-0.5 hidden h-6 w-px bg-zinc-200 dark:bg-[#292929] sm:block" />
+          <div className="mx-0.5 hidden h-6 w-px bg-zinc-200 dark:bg-border sm:block" />
 
           <button
             onClick={onLeave}
-            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#EF5555] px-4 text-xs font-semibold text-white transition-all hover:opacity-90 active:scale-95"
+            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-destructive px-4 text-xs font-semibold text-white transition-all hover:opacity-90 active:scale-95"
             title={isMeeting ? 'Leave meeting' : 'End call'}
           >
             <PhoneOff size={17} />
@@ -181,7 +181,7 @@ export default function MeetingToolbar({
           {isHost && (
             <button
               onClick={onConfirmEndAll}
-              className="inline-flex h-10 items-center rounded-full border border-[#EF5555]/40 bg-[#EF5555]/10 px-3 text-xs font-semibold text-[#EF5555] transition-colors hover:bg-[#EF5555] hover:text-white"
+              className="inline-flex h-10 items-center rounded-full border border-destructive/40 bg-destructive/10 px-3 text-xs font-semibold text-destructive transition-colors hover:bg-destructive hover:text-white"
               title="End meeting for all participants"
             >
               End All
@@ -195,7 +195,7 @@ export default function MeetingToolbar({
         {immersiveMode ? (
           <button
             onClick={onToggleImmersive}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#292929] bg-[#111111]/90 px-3.5 py-2 text-xs font-medium text-white shadow-lg backdrop-blur-md transition-all hover:bg-[#222222]"
+            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card/90 px-3.5 py-2 text-xs font-medium text-white shadow-lg backdrop-blur-md transition-all hover:bg-accent"
             title="Show controls"
           >
             <Eye size={14} />
@@ -204,7 +204,7 @@ export default function MeetingToolbar({
         ) : (
           <button
             onClick={onToggleToolbarVisible}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200/80 bg-white/85 text-zinc-700 shadow-lg backdrop-blur-md transition-all hover:bg-white dark:border-[#292929] dark:bg-[#111111]/90 dark:text-white dark:hover:bg-[#222222]"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200/80 bg-white/85 text-zinc-700 shadow-lg backdrop-blur-md transition-all hover:bg-white dark:border-border dark:bg-card/90 dark:text-white dark:hover:bg-accent"
             title={effectiveVisible ? 'Hide bottom toolbar' : 'Show bottom toolbar'}
             aria-label={effectiveVisible ? 'Hide bottom toolbar' : 'Show bottom toolbar'}
           >

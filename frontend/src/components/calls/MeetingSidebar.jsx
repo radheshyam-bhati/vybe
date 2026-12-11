@@ -48,15 +48,15 @@ export default function MeetingSidebar({
 }) {
   return (
     <aside
-      className={`fixed inset-y-0 right-0 z-30 flex flex-col border-l border-zinc-200 bg-white transition-all duration-300 ease-out dark:border-[#292929] dark:bg-[#0A0A0A] lg:static ${
+      className={`fixed inset-y-0 right-0 z-30 flex flex-col border-l border-zinc-200 bg-white transition-all duration-300 ease-out dark:border-border dark:bg-secondary lg:static ${
         visible
           ? 'w-80 translate-x-0 opacity-100'
           : 'pointer-events-none w-0 translate-x-full overflow-hidden border-l-0 opacity-0 lg:translate-x-0'
       }`}
     >
-      <div className="flex w-80 shrink-0 items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-[#292929]">
+      <div className="flex w-80 shrink-0 items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-border">
         <div className="flex items-center gap-2">
-          <h3 className="font-heading text-xs font-bold tracking-wider text-zinc-500 uppercase dark:text-[#737373]">
+          <h3 className="font-heading text-xs font-bold tracking-wider text-zinc-500 uppercase dark:text-muted-foreground">
             Participants
           </h3>
           <span className="rounded-full bg-zinc-100 px-2 py-0.5 font-mono text-[10px] font-semibold dark:bg-[#181818]">
@@ -66,7 +66,7 @@ export default function MeetingSidebar({
         <div className="flex items-center gap-1">
           <button
             onClick={onOpenInvite}
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-zinc-900 transition-colors hover:bg-zinc-100 dark:text-white dark:hover:bg-[#222222]"
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-zinc-900 transition-colors hover:bg-zinc-100 dark:text-white dark:hover:bg-accent"
             title="Invite people"
           >
             <UserPlus size={13} />
@@ -74,7 +74,7 @@ export default function MeetingSidebar({
           </button>
           <button
             onClick={onClose}
-            className="rounded-lg p-1 text-zinc-500 hover:bg-zinc-100 dark:text-[#A3A3A3] dark:hover:bg-[#222222]"
+            className="rounded-lg p-1 text-zinc-500 hover:bg-zinc-100 dark:text-[#A3A3A3] dark:hover:bg-accent"
             title="Hide sidebar"
           >
             <X size={15} />
@@ -89,8 +89,8 @@ export default function MeetingSidebar({
               key={p.sid}
               className={`flex items-center justify-between rounded-xl border px-2.5 py-2 transition-colors ${
                 p.isSpeaking
-                  ? 'border-[#35C98A]/60 bg-[#35C98A]/10'
-                  : 'border-zinc-200/80 bg-zinc-50/70 dark:border-[#292929] dark:bg-[#111111]'
+                  ? 'border-success/60 bg-success/10'
+                  : 'border-zinc-200/80 bg-zinc-50/70 dark:border-border dark:bg-card'
               }`}
             >
               <div className="flex min-w-0 items-center gap-2.5">
@@ -104,7 +104,7 @@ export default function MeetingSidebar({
                       <Crown size={11} className="shrink-0 text-amber-500" title="Host" />
                     )}
                   </div>
-                  <span className="text-[10px] text-zinc-500 dark:text-[#737373]">
+                  <span className="text-[10px] text-zinc-500 dark:text-muted-foreground">
                     {p.isSpeaking ? 'Speaking' : p.screenSharing ? 'Sharing screen' : 'Connected'}
                   </span>
                 </div>
@@ -112,21 +112,21 @@ export default function MeetingSidebar({
               <div className="flex items-center gap-1.5">
                 <ConnectionBadge quality={p.connectionQuality} />
                 {p.audioEnabled ? (
-                  <Mic size={13} className="text-[#35C98A]" />
+                  <Mic size={13} className="text-success" />
                 ) : (
-                  <MicOff size={13} className="text-[#EF5555]" />
+                  <MicOff size={13} className="text-destructive" />
                 )}
                 {p.videoEnabled ? (
                   <Video size={13} className="text-zinc-600 dark:text-white" />
                 ) : (
-                  <VideoOff size={13} className="text-zinc-400/60 dark:text-[#737373]" />
+                  <VideoOff size={13} className="text-zinc-400/60 dark:text-muted-foreground" />
                 )}
               </div>
             </div>
           ))}
         </div>
 
-        <div className="space-y-2.5 border-t border-zinc-200 pt-4 dark:border-[#292929]">
+        <div className="space-y-2.5 border-t border-zinc-200 pt-4 dark:border-border">
           <div className="flex items-center justify-between">
             <h4 className="flex items-center gap-1.5 text-xs font-semibold">
               <MonitorCog size={14} className="text-zinc-700 dark:text-white" />
@@ -136,13 +136,13 @@ export default function MeetingSidebar({
               {rcSession ? 'Active' : 'Permission required'}
             </span>
           </div>
-          <p className="text-[11px] leading-relaxed text-zinc-500 dark:text-[#737373]">
+          <p className="text-[11px] leading-relaxed text-zinc-500 dark:text-muted-foreground">
             Assist a participant only after they approve your request. Control can be stopped anytime.
           </p>
           {rcSession ? (
             <button
               onClick={onEndControl}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#EF5555]/15 px-3 py-2 text-xs font-medium text-[#EF5555] transition-colors hover:bg-[#EF5555]/25"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-destructive/15 px-3 py-2 text-xs font-medium text-destructive transition-colors hover:bg-destructive/25"
             >
               <MonitorCog size={14} />
               <span>Stop Control ({rcSession.mode})</span>
@@ -151,7 +151,7 @@ export default function MeetingSidebar({
             <button
               onClick={onRequestControl}
               disabled={remoteCount === 0}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-medium transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#292929] dark:bg-[#181818] dark:text-white dark:hover:bg-[#222222]"
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-medium transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-border dark:bg-[#181818] dark:text-white dark:hover:bg-accent"
             >
               <MonitorCog size={14} />
               <span>Request Remote Control</span>
