@@ -20,6 +20,7 @@ public class SignalingWebSocketHandler extends TextWebSocketHandler {
 
     private final Map<UUID, WebSocketSession> userSessions = new ConcurrentHashMap<>();
     private final Map<String, UUID> sessionUsers = new ConcurrentHashMap<>();
+    private final Map<UUID, String> userNames = new ConcurrentHashMap<>();
     private final Map<String, Set<UUID>> callParticipants = new ConcurrentHashMap<>();
     private final ObjectMapper mapper = new ObjectMapper();
 
@@ -32,6 +33,7 @@ public class SignalingWebSocketHandler extends TextWebSocketHandler {
         }
         userSessions.put(user.getId(), session);
         sessionUsers.put(session.getId(), user.getId());
+        userNames.put(user.getId(), user.getDisplayName() != null ? user.getDisplayName() : user.getUsername());
         log.info("Signaling connected: {} ({})", user.getDisplayName(), user.getId());
     }
 
@@ -121,21 +123,37 @@ public class SignalingWebSocketHandler extends TextWebSocketHandler {
         String callId = (String) payload.get("groupCallId");
         if (callId == null) return;
 
-        callParticipants.computeIfAbsent(callId, k -> ConcurrentHashMap.newKeySet()).add(user.getId());
+        Set<UUID> roomSet = callParticipants.computeIfAbsent(callId, k -> ConcurrentHashMap.newKeySet());
+        roomSet.add(user.getId());
 
         Map<String, Object> joinMsg = Map.of(
                 "type", "group.join",
+                "groupCallId", callId,
                 "fromUserId", user.getId().toString(),
-                "fromName", user.getDisplayName()
+                "fromName", user.getDisplayName() != null ? user.getDisplayName() : user.getUsername()
         );
 
-        for (UUID pid : callParticipants.get(callId)) {
+        List<Map<String, String>> existingPeers = new ArrayList<>();
+        for (UUID pid : roomSet) {
             if (!pid.equals(user.getId())) {
                 WebSocketSession ps = userSessions.get(pid);
                 if (ps != null && ps.isOpen()) {
                     ps.sendMessage(new TextMessage(mapper.writeValueAsString(joinMsg)));
+                    existingPeers.add(Map.of(
+                            "userId", pid.toString(),
+                            "name", userNames.getOrDefault(pid, "Participant")
+                    ));
                 }
             }
+        }
+
+        WebSocketSession selfSession = userSessions.get(user.getId());
+        if (selfSession != null && selfSession.isOpen()) {
+            selfSession.sendMessage(new TextMessage(mapper.writeValueAsString(Map.of(
+                    "type", "group.peers",
+                    "groupCallId", callId,
+                    "peers", existingPeers
+            ))));
         }
     }
 
@@ -153,12 +171,16 @@ public class SignalingWebSocketHandler extends TextWebSocketHandler {
 
         Map<String, Object> leaveMsg = Map.of(
                 "type", "group.leave",
+                "groupCallId", callId,
                 "fromUserId", user.getId().toString()
         );
 
-        for (Map.Entry<UUID, WebSocketSession> entry : userSessions.entrySet()) {
-            if (!entry.getKey().equals(user.getId()) && entry.getValue().isOpen()) {
-                entry.getValue().sendMessage(new TextMessage(mapper.writeValueAsString(leaveMsg)));
+        if (participants != null) {
+            for (UUID pid : participants) {
+                WebSocketSession ps = userSessions.get(pid);
+                if (ps != null && ps.isOpen()) {
+                    ps.sendMessage(new TextMessage(mapper.writeValueAsString(leaveMsg)));
+                }
             }
         }
     }

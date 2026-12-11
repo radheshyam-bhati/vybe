@@ -3,7 +3,9 @@
 import { apiPost } from './api.js';
 import { useCallStore } from '../store/callStore.js';
 import { useUiStore } from '../store/uiStore.js';
+import { useAuthStore } from '../store/authStore.js';
 import { signalingService } from './signaling.service.js';
+import { p2pMediaEngine } from './p2pMedia.service.js';
 import {
   LAYER_LIMITS,
   getNetworkProfileHint,
@@ -141,14 +143,59 @@ async function fetchCallToken(callId) {
  * @param {string} callId
  * @param {{ withVideo?: boolean, publishAudio?: boolean, publishVideo?: boolean, selectedDevices?: { audioinput?: string, videoinput?: string, audiooutput?: string } }} [opts]
  */
-export async function joinCall(callId, opts = {}) {
-  const { url, token } = await fetchCallToken(callId);
-  await joinRoom(url, token, {
-    kind: opts.withVideo ? 'video' : 'audio',
-    publishAudio: opts.publishAudio ?? false,  // Default OFF like meetings
-    publishVideo: opts.publishVideo ?? false,  // Default OFF like meetings
-    selectedDevices: opts.selectedDevices,
+function shouldFallbackToP2P(err) {
+  if (!err) return false;
+  if ([503, 429, 402].includes(err.status)) return true;
+  const msg = String(err.message || '').toLowerCase();
+  return (
+    msg.includes('not configured') ||
+    msg.includes('quota') ||
+    msg.includes('limit') ||
+    msg.includes('capacity') ||
+    msg.includes('timed out') ||
+    msg.includes('unavailable') ||
+    msg.includes('failed to connect') ||
+    msg.includes('could not establish')
+  );
+}
+
+async function joinP2PFallback({ roomId, kind, publishAudio, publishVideo, selectedDevices: deviceOverrides }) {
+  const me = useAuthStore.getState().user;
+  activeKind = kind;
+  await p2pMediaEngine.join({
+    roomId,
+    userId: me?.id,
+    userName: me?.displayName || me?.username || 'You',
+    kind,
+    publishAudio,
+    publishVideo,
+    selectedDevices: deviceOverrides || selectedDevices,
+    emit,
   });
+  useUiStore.getState().toast('Connected via direct P2P WebRTC mode', 'info');
+}
+
+export async function joinCall(callId, opts = {}) {
+  const kind = opts.withVideo ? 'video' : 'audio';
+  try {
+    const { url, token } = await fetchCallToken(callId);
+    await joinRoom(url, token, {
+      kind,
+      publishAudio: opts.publishAudio ?? false,  // Default OFF like meetings
+      publishVideo: opts.publishVideo ?? false,  // Default OFF like meetings
+      selectedDevices: opts.selectedDevices,
+    });
+  } catch (err) {
+    if (!shouldFallbackToP2P(err)) throw err;
+    console.warn('[Media] LiveKit unavailable, switching to P2P WebRTC fallback:', err?.message);
+    await joinP2PFallback({
+      roomId: `call-${callId}`,
+      kind,
+      publishAudio: opts.publishAudio ?? false,
+      publishVideo: opts.publishVideo ?? false,
+      selectedDevices: opts.selectedDevices,
+    });
+  }
 }
 
 /**
@@ -157,23 +204,35 @@ export async function joinCall(callId, opts = {}) {
  * @param {{ title?: string }} [opts]
  */
 export async function joinMeetingRoom(roomName, opts = {}) {
-  const res = await apiPost('/api/meetings/room-token', {
-    room: roomName,
-    joinToken: opts.joinToken
-  });
-  const data = res?.data || res;
-  if (!data?.token) {
-    throw new Error(res?.message || 'Could not join the meeting');
+  try {
+    const res = await apiPost('/api/meetings/room-token', {
+      room: roomName,
+      joinToken: opts.joinToken
+    });
+    const data = res?.data || res;
+    if (!data?.token) {
+      throw new Error(res?.message || 'Could not join the meeting');
+    }
+    const { url, token } = data;
+    // Mic & camera default to OFF unless the user explicitly enabled them pre-join
+    await joinRoom(url, token, {
+      kind: 'meeting',
+      publishAudio: !!opts.publishAudio,
+      publishVideo: !!opts.publishVideo,
+      skipSignaling: false
+    });
+    return data;
+  } catch (err) {
+    if (!shouldFallbackToP2P(err)) throw err;
+    console.warn('[Media] LiveKit unavailable for meeting, switching to P2P WebRTC fallback:', err?.message);
+    await joinP2PFallback({
+      roomId: roomName,
+      kind: 'meeting',
+      publishAudio: !!opts.publishAudio,
+      publishVideo: !!opts.publishVideo,
+    });
+    return { room: roomName, fallback: 'p2p' };
   }
-  const { url, token } = data;
-  // Mic & camera default to OFF unless the user explicitly enabled them pre-join
-  await joinRoom(url, token, {
-    kind: 'meeting',
-    publishAudio: !!opts.publishAudio,
-    publishVideo: !!opts.publishVideo,
-    skipSignaling: false
-  });
-  return data;
 }
 
 /**
@@ -680,6 +739,9 @@ function mapConnectionQuality(lkQuality) {
 }
 
 export async function leaveCall() {
+  if (p2pMediaEngine.active) {
+    await p2pMediaEngine.leave();
+  }
   if (room) {
     await room.disconnect().catch(() => {});
     room = null;
@@ -691,7 +753,7 @@ export async function leaveCall() {
 }
 
 export function isInCall() {
-  return !!room;
+  return !!room || p2pMediaEngine.active;
 }
 
 export function getRoom() {
@@ -715,6 +777,7 @@ export function getNetworkQuality() {
 }
 
 export async function toggleMute() {
+  if (p2pMediaEngine.active) return p2pMediaEngine.enableAudio(!p2pMediaEngine.audioEnabled);
   if (!room) return false;
   const target = !audioEnabled;
   try {
@@ -731,6 +794,7 @@ export async function toggleMute() {
 }
 
 export async function toggleVideo() {
+  if (p2pMediaEngine.active) return p2pMediaEngine.enableVideo(!p2pMediaEngine.videoEnabled);
   if (!room) return false;
   const target = !videoEnabled;
   try {
@@ -747,6 +811,7 @@ export async function toggleVideo() {
 }
 
 export async function toggleScreenShare() {
+  if (p2pMediaEngine.active) return p2pMediaEngine.toggleScreenShare();
   if (!room) return false;
   if (screenShareEnabled) {
     await room.localParticipant.setScreenShareEnabled(false).catch(() => {});
@@ -835,6 +900,7 @@ export function getSelectedDevices() {
 }
 
 export function getParticipantSnapshots() {
+  if (p2pMediaEngine.active) return p2pMediaEngine.getParticipantSnapshots();
   if (!room) return [];
   return [
     buildParticipantSnapshot(room.localParticipant),
@@ -886,6 +952,10 @@ export async function switchDevice(kind, deviceId) {
 }
 
 export function publishMeetingData(payload) {
+  if (p2pMediaEngine.active) {
+    p2pMediaEngine.publishData(payload);
+    return true;
+  }
   if (!room?.localParticipant) return false;
   try {
     const encoded = new TextEncoder().encode(JSON.stringify(payload));
@@ -897,6 +967,7 @@ export function publishMeetingData(payload) {
 }
 
 export function getSubscribedMediaTracks() {
+  if (p2pMediaEngine.active) return p2pMediaEngine.getSubscribedMediaTracks();
   const cameras = [];
   const screenShares = [];
   if (!room) return { cameras, screenShares };
