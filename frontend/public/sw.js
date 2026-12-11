@@ -7,7 +7,7 @@
 // during an earlier bug the backend corrupted /assets/index-*.js, and this SW
 // caches assets cache-first, so a stale corrupted bundle could be served
 // forever. A new cache name makes every client fetch a clean copy.
-const CACHE_NAME = 'vybe-v5';
+const CACHE_NAME = 'vybe-v6';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
