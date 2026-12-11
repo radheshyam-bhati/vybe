@@ -33,6 +33,12 @@ public class Meeting {
     @Column(name = "conversation_id")
     private UUID conversationId;
 
+    @Column(name = "max_participants", nullable = false)
+    private int maxParticipants = 50;
+
+    @Column(name = "admission_required", nullable = false)
+    private boolean admissionRequired = false;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -57,5 +63,9 @@ public class Meeting {
     public void setStatus(String status) { this.status = status; }
     public UUID getConversationId() { return conversationId; }
     public void setConversationId(UUID conversationId) { this.conversationId = conversationId; }
+    public int getMaxParticipants() { return maxParticipants; }
+    public void setMaxParticipants(int maxParticipants) { this.maxParticipants = maxParticipants; }
+    public boolean isAdmissionRequired() { return admissionRequired; }
+    public void setAdmissionRequired(boolean admissionRequired) { this.admissionRequired = admissionRequired; }
     public Instant getCreatedAt() { return createdAt; }
 }

@@ -73,6 +73,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/login/mfa").permitAll()
                         .requestMatchers("/api/auth/google").permitAll()
                         .requestMatchers("/api/meetings/join/**").permitAll()
+                        .requestMatchers("/api/meetings/guest-join").permitAll()
+                        .requestMatchers("/api/meetings/*/messages", "/api/meetings/*/participants", "/api/meetings/*/leave").permitAll()
                         .requestMatchers("/api/invitations/validate").permitAll()
                         .requestMatchers("/api/webauthn/login/**").permitAll()
                         .requestMatchers("/api/push/vapid-public-key").permitAll()

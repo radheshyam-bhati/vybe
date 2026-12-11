@@ -10,7 +10,10 @@ import com.pscp.repository.MeetingRepository;
 import com.pscp.service.AdminSessionService;
 import com.pscp.service.AuthEmailService;
 import com.pscp.service.MediaTokenService;
+import com.pscp.service.MeetingGuestTokenService;
 import com.pscp.service.UserSessionExtractor;
+import com.pscp.repository.MeetingMessageRepository;
+import com.pscp.repository.MeetingParticipantRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -54,6 +57,12 @@ class MeetingControllerTest {
     private MediaTokenService mediaTokenService;
     @MockBean
     private AuthEmailService authEmailService;
+    @MockBean
+    private MeetingGuestTokenService guestTokenService;
+    @MockBean
+    private MeetingMessageRepository meetingMessageRepository;
+    @MockBean
+    private MeetingParticipantRepository participantRepository;
 
     private final UUID creatorId = UUID.randomUUID();
     private final UUID intruderId = UUID.randomUUID();
@@ -232,5 +241,73 @@ class MeetingControllerTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.sent").value(true))
                 .andExpect(jsonPath("$.data.results.length()").value(2));
+    }
+
+    @Test
+    void guestJoin_validLink_returnsGuestTokenAndMediaToken() throws Exception {
+        Meeting m = meeting();
+        m.setJoinUrl("/meeting/guest-ok");
+        given(meetingRepository.findByJoinUrl("/meeting/guest-ok")).willReturn(Optional.of(m));
+        given(mediaTokenService.isConfigured()).willReturn(true);
+        given(mediaTokenService.getUrl()).willReturn("wss://media.example.com");
+        given(mediaTokenService.mintToken(any(), any(), any(), anyLong(), anyBoolean(), anyBoolean(), anyBoolean()))
+                .willReturn("lk-guest-jwt");
+        given(guestTokenService.issueToken(any(), any(), any())).willReturn("signed-guest-token");
+
+        mockMvc.perform(post("/api/meetings/guest-join")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"joinToken\": \"guest-ok\", \"displayName\": \"Guest Alice\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.token").value("lk-guest-jwt"))
+                .andExpect(jsonPath("$.data.guestToken").value("signed-guest-token"))
+                .andExpect(jsonPath("$.data.displayName").value("Guest Alice"));
+    }
+
+    @Test
+    void guestJoin_endedMeeting_returns410() throws Exception {
+        Meeting m = meeting();
+        m.setJoinUrl("/meeting/ended-link");
+        m.setStatus("ENDED");
+        given(meetingRepository.findByJoinUrl("/meeting/ended-link")).willReturn(Optional.of(m));
+
+        mockMvc.perform(post("/api/meetings/guest-join")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"joinToken\": \"ended-link\", \"displayName\": \"Guest Alice\"}"))
+                .andExpect(status().isGone())
+                .andExpect(jsonPath("$.success").value(false));
+    }
+
+    @Test
+    void listMessages_unauthorizedWithoutSessionOrGuestToken_returns403() throws Exception {
+        given(meetingRepository.findById(meetingId)).willReturn(Optional.of(meeting()));
+        given(sessionExtractor.extractUser(any())).willReturn(Optional.empty());
+
+        mockMvc.perform(get("/api/meetings/%s/messages".formatted(meetingId)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success").value(false));
+    }
+
+    @Test
+    void postMessage_withValidGuestToken_returns200() throws Exception {
+        given(meetingRepository.findById(meetingId)).willReturn(Optional.of(meeting()));
+        given(sessionExtractor.extractUser(any())).willReturn(Optional.empty());
+        given(guestTokenService.verifyToken("valid-guest-tok", meetingId))
+                .willReturn(Optional.of(new MeetingGuestTokenService.GuestClaims(
+                        meetingId, "guest-123", "Guest Alice", Instant.now().plusSeconds(3600))));
+        given(meetingMessageRepository.save(any())).willAnswer(inv -> inv.getArgument(0));
+
+        mockMvc.perform(post("/api/meetings/%s/messages".formatted(meetingId))
+                        .with(csrf())
+                        .header("X-Meeting-Guest-Token", "valid-guest-tok")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\": \"Hello from guest!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.senderName").value("Guest Alice"))
+                .andExpect(jsonPath("$.data.isGuest").value(true))
+                .andExpect(jsonPath("$.data.content").value("Hello from guest!"));
     }
 }

@@ -24,6 +24,9 @@ public class Conversation {
     @Column(nullable = false)
     private int disappearTimer = 0;
 
+    @Column(name = "meeting_id")
+    private UUID meetingId;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "created_by")
     private User createdBy;
@@ -64,6 +67,8 @@ public class Conversation {
         this.createdBy = u;
     }
     public UUID getCreatedById() { return createdBy != null ? createdBy.getId() : null; }
+    public UUID getMeetingId() { return meetingId; }
+    public void setMeetingId(UUID meetingId) { this.meetingId = meetingId; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }

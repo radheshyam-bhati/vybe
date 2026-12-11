@@ -22,5 +22,7 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
     @Query("SELECT c FROM Conversation c JOIN ConversationMember cm ON cm.conversation = c WHERE cm.user.id = :userId AND c.isGroup = true")
     List<Conversation> findGroupsByUserId(@Param("userId") UUID userId);
 
+    Optional<Conversation> findByMeetingId(UUID meetingId);
+
     long countByDisappearTimerGreaterThan(int timer);
 }

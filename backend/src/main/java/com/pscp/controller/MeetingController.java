@@ -3,16 +3,23 @@ package com.pscp.controller;
 import com.pscp.dto.CreateMeetingRequest;
 import com.pscp.dto.MeetingDto;
 import com.pscp.entity.Meeting;
+import com.pscp.entity.MeetingMessage;
+import com.pscp.entity.MeetingParticipant;
 import com.pscp.entity.User;
 import com.pscp.repository.ConversationMemberRepository;
+import com.pscp.repository.MeetingMessageRepository;
+import com.pscp.repository.MeetingParticipantRepository;
 import com.pscp.repository.MeetingRepository;
 import com.pscp.repository.UserRepository;
 import com.pscp.service.AuthEmailService;
 import com.pscp.service.MediaTokenService;
+import com.pscp.service.MeetingConversationSyncService;
+import com.pscp.service.MeetingGuestTokenService;
 import com.pscp.service.NotificationService;
 import com.pscp.service.UserSessionExtractor;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -30,6 +37,10 @@ public class MeetingController {
     private final AuthEmailService authEmailService;
     private final UserRepository userRepository;
     private final NotificationService notificationService;
+    private final MeetingParticipantRepository participantRepository;
+    private final MeetingMessageRepository meetingMessageRepository;
+    private final MeetingGuestTokenService guestTokenService;
+    private final MeetingConversationSyncService conversationSyncService;
 
     public MeetingController(MeetingRepository meetingRepository,
                              ConversationMemberRepository memberRepository,
@@ -37,7 +48,11 @@ public class MeetingController {
                              MediaTokenService mediaTokenService,
                              AuthEmailService authEmailService,
                              ObjectProvider<UserRepository> userRepositoryProvider,
-                             ObjectProvider<NotificationService> notificationServiceProvider) {
+                             ObjectProvider<NotificationService> notificationServiceProvider,
+                             ObjectProvider<MeetingParticipantRepository> participantRepositoryProvider,
+                             ObjectProvider<MeetingMessageRepository> meetingMessageRepositoryProvider,
+                             ObjectProvider<MeetingGuestTokenService> guestTokenServiceProvider,
+                             ObjectProvider<MeetingConversationSyncService> conversationSyncServiceProvider) {
         this.meetingRepository = meetingRepository;
         this.memberRepository = memberRepository;
         this.sessionExtractor = sessionExtractor;
@@ -45,6 +60,10 @@ public class MeetingController {
         this.authEmailService = authEmailService;
         this.userRepository = userRepositoryProvider.getIfAvailable();
         this.notificationService = notificationServiceProvider.getIfAvailable();
+        this.participantRepository = participantRepositoryProvider.getIfAvailable();
+        this.meetingMessageRepository = meetingMessageRepositoryProvider.getIfAvailable();
+        this.guestTokenService = guestTokenServiceProvider.getIfAvailable();
+        this.conversationSyncService = conversationSyncServiceProvider.getIfAvailable();
     }
 
     /**
@@ -101,9 +120,93 @@ public class MeetingController {
             return ResponseEntity.status(500).body(Map.of("success", false, "message", "Failed to mint media token."));
         }
 
+        if (participantRepository != null) {
+            MeetingParticipant mp = participantRepository.findByMeetingIdAndUserId(meeting.getId(), user.getId())
+                    .orElseGet(MeetingParticipant::new);
+            mp.setMeetingId(meeting.getId());
+            mp.setUserId(user.getId());
+            mp.setDisplayName(user.getDisplayName() != null ? user.getDisplayName() : user.getUsername());
+            mp.setEmail(user.getEmail());
+            mp.setRole(isCreator ? "HOST" : "PARTICIPANT");
+            mp.setGuest(false);
+            mp.setLeftAt(null);
+            participantRepository.save(mp);
+            if (conversationSyncService != null) {
+                conversationSyncService.syncAuthenticatedParticipants(meeting);
+            }
+        }
+
         return ResponseEntity.ok(Map.of(
                 "success", true,
                 "data", Map.of("url", mediaTokenService.getUrl(), "token", token, "room", room)
+        ));
+    }
+
+    /**
+     * Join a meeting as an unauthenticated guest using a valid {@code joinToken}
+     * and a required {@code displayName}. Guests receive a scoped media token and
+     * an HMAC-signed {@code X-Meeting-Guest-Token} limited strictly to this meeting.
+     */
+    @PostMapping("/guest-join")
+    public ResponseEntity<?> guestJoin(@RequestBody Map<String, String> body) {
+        String joinToken = body.get("joinToken");
+        String displayName = body.get("displayName");
+        String email = body.get("email");
+
+        if (joinToken == null || joinToken.isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Meeting invitation token is required."));
+        }
+        if (displayName == null || displayName.isBlank() || displayName.trim().length() < 2) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Display name (at least 2 characters) is required."));
+        }
+        String cleanName = displayName.trim();
+        if (cleanName.length() > 80) cleanName = cleanName.substring(0, 80);
+
+        var opt = meetingRepository.findByJoinUrl("/meeting/" + joinToken.trim());
+        if (opt.isEmpty()) {
+            return ResponseEntity.status(404).body(Map.of("success", false, "message", "Meeting link is invalid or has expired."));
+        }
+        Meeting meeting = opt.get();
+        if ("ENDED".equals(meeting.getStatus()) || "CANCELLED".equals(meeting.getStatus())) {
+            return ResponseEntity.status(410).body(Map.of("success", false, "message", "This meeting has ended."));
+        }
+        if (participantRepository != null && participantRepository.countByMeetingIdAndLeftAtIsNull(meeting.getId()) >= meeting.getMaxParticipants()) {
+            return ResponseEntity.status(409).body(Map.of("success", false, "message", "Meeting has reached its participant capacity."));
+        }
+        if (!mediaTokenService.isConfigured() || guestTokenService == null) {
+            return ResponseEntity.status(503).body(Map.of("success", false, "message", "Real-time media is not configured on this server."));
+        }
+
+        String guestId = "guest-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        String room = "meeting-" + meeting.getId();
+        String lkToken = mediaTokenService.mintToken(room, guestId, cleanName, 3600, true, true, true);
+        if (lkToken == null) {
+            return ResponseEntity.status(500).body(Map.of("success", false, "message", "Failed to mint media token."));
+        }
+
+        if (participantRepository != null) {
+            MeetingParticipant mp = new MeetingParticipant();
+            mp.setMeetingId(meeting.getId());
+            mp.setGuestId(guestId);
+            mp.setDisplayName(cleanName);
+            mp.setEmail(email != null && !email.isBlank() ? email.trim() : null);
+            mp.setRole("GUEST");
+            mp.setGuest(true);
+            participantRepository.save(mp);
+        }
+
+        String guestToken = guestTokenService.issueToken(meeting.getId(), guestId, cleanName);
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "data", Map.of(
+                        "url", mediaTokenService.getUrl(),
+                        "token", lkToken,
+                        "room", room,
+                        "guestToken", guestToken,
+                        "guestId", guestId,
+                        "displayName", cleanName,
+                        "meeting", toDto(meeting)
+                )
         ));
     }
 
@@ -373,6 +476,167 @@ public class MeetingController {
         meeting = meetingRepository.save(meeting);
 
         return ResponseEntity.ok(Map.of("success", true, "data", toDto(meeting)));
+    }
+
+    private record MeetingCaller(User user, MeetingGuestTokenService.GuestClaims guest) {
+        boolean isGuest() { return guest != null; }
+        String senderName() {
+            if (user != null) return user.getDisplayName() != null ? user.getDisplayName() : user.getUsername();
+            return guest != null ? guest.displayName() : "Guest";
+        }
+    }
+
+    private Optional<MeetingCaller> resolveMeetingCaller(Meeting meeting, HttpServletRequest request) {
+        var userOpt = sessionExtractor.extractUser(request);
+        if (userOpt.isPresent()) {
+            User u = userOpt.get();
+            boolean isCreator = meeting.getCreatorId().equals(u.getId());
+            boolean isConvMember = meeting.getConversationId() != null
+                    && memberRepository.findByConversationIdAndUserId(meeting.getConversationId(), u.getId()).isPresent();
+            boolean isParticipant = participantRepository != null
+                    && participantRepository.findByMeetingIdAndUserId(meeting.getId(), u.getId()).isPresent();
+            if (isCreator || isConvMember || isParticipant) {
+                return Optional.of(new MeetingCaller(u, null));
+            }
+            return Optional.empty();
+        }
+        String guestHeader = request.getHeader("X-Meeting-Guest-Token");
+        if (guestTokenService != null && guestHeader != null && !guestHeader.isBlank()) {
+            return guestTokenService.verifyToken(guestHeader, meeting.getId())
+                    .map(claims -> new MeetingCaller(null, claims));
+        }
+        return Optional.empty();
+    }
+
+    @GetMapping("/{id}/messages")
+    public ResponseEntity<?> listMessages(@PathVariable UUID id,
+                                          @RequestParam(defaultValue = "0") int page,
+                                          @RequestParam(defaultValue = "50") int size,
+                                          HttpServletRequest request) {
+        var opt = meetingRepository.findById(id);
+        if (opt.isEmpty()) {
+            return ResponseEntity.status(404).body(Map.of("success", false, "message", "Meeting not found."));
+        }
+        Meeting meeting = opt.get();
+        if (resolveMeetingCaller(meeting, request).isEmpty()) {
+            return ResponseEntity.status(403).body(Map.of("success", false, "message", "Not authorized for this meeting."));
+        }
+        if (meetingMessageRepository == null) {
+            return ResponseEntity.ok(Map.of("success", true, "data", Map.of("messages", List.of(), "hasMore", false)));
+        }
+        int clampedSize = Math.min(Math.max(size, 1), 100);
+        var resultPage = meetingMessageRepository.findByMeetingIdOrderByCreatedAtDesc(id, PageRequest.of(Math.max(page, 0), clampedSize));
+        List<Map<String, Object>> items = new ArrayList<>(resultPage.getContent().stream().map(this::messageToMap).toList());
+        Collections.reverse(items);
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "data", Map.of("messages", items, "hasMore", resultPage.hasNext())
+        ));
+    }
+
+    @PostMapping("/{id}/messages")
+    public ResponseEntity<?> postMessage(@PathVariable UUID id,
+                                         @RequestBody Map<String, String> body,
+                                         HttpServletRequest request) {
+        var opt = meetingRepository.findById(id);
+        if (opt.isEmpty()) {
+            return ResponseEntity.status(404).body(Map.of("success", false, "message", "Meeting not found."));
+        }
+        Meeting meeting = opt.get();
+        var callerOpt = resolveMeetingCaller(meeting, request);
+        if (callerOpt.isEmpty()) {
+            return ResponseEntity.status(403).body(Map.of("success", false, "message", "Not authorized for this meeting."));
+        }
+        String content = body.get("content");
+        if (content == null || content.isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Message content is required."));
+        }
+        String trimmed = content.trim();
+        if (trimmed.length() > 4000) trimmed = trimmed.substring(0, 4000);
+
+        MeetingCaller caller = callerOpt.get();
+        MeetingMessage msg = new MeetingMessage();
+        msg.setMeetingId(meeting.getId());
+        if (caller.isGuest()) {
+            msg.setSenderGuestId(caller.guest().guestId());
+            msg.setGuest(true);
+        } else {
+            msg.setSenderUserId(caller.user().getId());
+            msg.setGuest(false);
+        }
+        msg.setSenderName(caller.senderName());
+        msg.setContent(trimmed);
+        if (meetingMessageRepository != null) {
+            msg = meetingMessageRepository.save(msg);
+        }
+        if (!caller.isGuest() && conversationSyncService != null) {
+            conversationSyncService.syncMeetingMessageToConversation(meeting, caller.user(), trimmed);
+        }
+
+        return ResponseEntity.ok(Map.of("success", true, "data", messageToMap(msg)));
+    }
+
+    @GetMapping("/{id}/participants")
+    public ResponseEntity<?> listParticipants(@PathVariable UUID id, HttpServletRequest request) {
+        var opt = meetingRepository.findById(id);
+        if (opt.isEmpty()) {
+            return ResponseEntity.status(404).body(Map.of("success", false, "message", "Meeting not found."));
+        }
+        Meeting meeting = opt.get();
+        if (resolveMeetingCaller(meeting, request).isEmpty()) {
+            return ResponseEntity.status(403).body(Map.of("success", false, "message", "Not authorized for this meeting."));
+        }
+        if (participantRepository == null) {
+            return ResponseEntity.ok(Map.of("success", true, "data", List.of()));
+        }
+        var list = participantRepository.findByMeetingIdOrderByJoinedAtAsc(id).stream()
+                .map(p -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("id", p.getId() != null ? p.getId().toString() : null);
+                    m.put("userId", p.getUserId() != null ? p.getUserId().toString() : null);
+                    m.put("guestId", p.getGuestId());
+                    m.put("displayName", p.getDisplayName());
+                    m.put("role", p.getRole());
+                    m.put("isGuest", p.isGuest());
+                    m.put("active", p.getLeftAt() == null);
+                    return m;
+                }).toList();
+        return ResponseEntity.ok(Map.of("success", true, "data", list));
+    }
+
+    @PostMapping("/{id}/leave")
+    public ResponseEntity<?> leaveMeeting(@PathVariable UUID id, HttpServletRequest request) {
+        var opt = meetingRepository.findById(id);
+        if (opt.isEmpty()) {
+            return ResponseEntity.status(404).body(Map.of("success", false, "message", "Meeting not found."));
+        }
+        var callerOpt = resolveMeetingCaller(opt.get(), request);
+        if (callerOpt.isEmpty()) {
+            return ResponseEntity.status(403).body(Map.of("success", false, "message", "Not authorized."));
+        }
+        if (participantRepository != null) {
+            MeetingCaller caller = callerOpt.get();
+            Optional<MeetingParticipant> mpOpt = caller.isGuest()
+                    ? participantRepository.findByMeetingIdAndGuestId(id, caller.guest().guestId())
+                    : participantRepository.findByMeetingIdAndUserId(id, caller.user().getId());
+            mpOpt.ifPresent(mp -> {
+                mp.setLeftAt(Instant.now());
+                participantRepository.save(mp);
+            });
+        }
+        return ResponseEntity.ok(Map.of("success", true));
+    }
+
+    private Map<String, Object> messageToMap(MeetingMessage msg) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", msg.getId() != null ? msg.getId().toString() : UUID.randomUUID().toString());
+        m.put("meetingId", msg.getMeetingId().toString());
+        m.put("senderId", msg.isGuest() ? msg.getSenderGuestId() : (msg.getSenderUserId() != null ? msg.getSenderUserId().toString() : null));
+        m.put("senderName", msg.getSenderName());
+        m.put("isGuest", msg.isGuest());
+        m.put("content", msg.getContent());
+        m.put("createdAt", msg.getCreatedAt() != null ? msg.getCreatedAt().toString() : Instant.now().toString());
+        return m;
     }
 
     private MeetingDto toDto(Meeting meeting) {

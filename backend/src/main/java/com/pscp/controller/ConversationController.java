@@ -422,6 +422,7 @@ public class ConversationController {
         result.put("pinned", myMembership != null && myMembership.isPinned());
         result.put("archived", myMembership != null && myMembership.isArchived());
         result.put("disappearTimer", conv.getDisappearTimer());
+        result.put("meetingId", conv.getMeetingId() != null ? conv.getMeetingId().toString() : null);
         result.put("createdAt", conv.getCreatedAt() != null ? conv.getCreatedAt().toString() : null);
         result.put("updatedAt", conv.getUpdatedAt() != null ? conv.getUpdatedAt().toString() : null);
         return result;
