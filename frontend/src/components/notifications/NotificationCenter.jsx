@@ -7,7 +7,7 @@ import { useNavigate } from 'react-router-dom';
 function iconFor(n) {
   const t = (n.type || n.kind || '').toLowerCase();
   if (t.includes('call')) return <Phone className="h-4 w-4 text-emerald-400" />;
-  if (t.includes('friend') || t.includes('request')) return <Users className="h-4 w-4 text-blue-400" />;
+  if (t.includes('friend') || t.includes('request')) return <Users className="h-4 w-4 text-primary" />;
   if (t.includes('meeting')) return <Calendar className="h-4 w-4 text-purple-400" />;
   if (t.includes('message')) return <MessageSquare className="h-4 w-4 text-primary" />;
   return <Bell className="h-4 w-4 text-muted-foreground" />;

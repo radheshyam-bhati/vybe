@@ -133,7 +133,7 @@ export default function RemoteControlRequestModal({ onAccept, onDeny }) {
                     <p className="font-medium truncate">{info.label}</p>
                     <p className="text-xs text-zinc-500 truncate">{info.description}</p>
                     <div className="flex gap-1 mt-1">
-                      {perms.mouse && <span className="px-1.5 py-0.5 text-[10px] bg-blue-500/20 text-blue-400 rounded">Mouse</span>}
+                      {perms.mouse && <span className="px-1.5 py-0.5 text-[10px] bg-primary/15 text-primary rounded">Mouse</span>}
                       {perms.keyboard && <span className="px-1.5 py-0.5 text-[10px] bg-green-500/20 text-green-400 rounded">Keyboard</span>}
                       {perms.clipboard && <span className="px-1.5 py-0.5 text-[10px] bg-purple-500/20 text-purple-400 rounded">Clipboard</span>}
                       {perms.fileTransfer && <span className="px-1.5 py-0.5 text-[10px] bg-orange-500/20 text-orange-400 rounded">Files</span>}

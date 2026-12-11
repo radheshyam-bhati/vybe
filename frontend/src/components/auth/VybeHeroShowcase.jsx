@@ -31,7 +31,7 @@ function AbstractAvatar({ variant = 'blue', size = 'md' }) {
       ? { bg: 'bg-emerald-600', ring: 'ring-emerald-400/35' }
       : variant === 'slate'
       ? { bg: 'bg-slate-600', ring: 'ring-slate-400/30' }
-      : { bg: 'bg-blue-600', ring: 'ring-blue-400/35' };
+      : { bg: 'bg-primary text-primary-foreground', ring: 'ring-primary/30' };
 
   const dim = size === 'sm' ? 'h-8 w-8' : 'h-10 w-10';
 
@@ -254,22 +254,22 @@ export default function VybeHeroShowcase() {
         <div className="relative z-10 flex h-[272px] items-center justify-center">
           {/* Central VYBE Core Hub with breathing float, glowing halo, rotating orbital rings & sonar pulse */}
           <div className="vybe-core-breathe relative flex flex-col items-center justify-center">
-            {/* Breathing blue-violet halo behind the core */}
-            <div className="vybe-core-halo absolute h-24 w-24 rounded-full bg-[radial-gradient(circle,rgba(59,130,246,0.4),rgba(139,92,246,0.22)_55%,transparent_72%)] blur-md" />
+            {/* Breathing neutral halo behind the core */}
+            <div className="vybe-core-halo absolute h-24 w-24 rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.16),transparent_70%)] blur-md" />
             {/* Expanding sonar ring */}
-            <div className="vybe-sonar absolute h-16 w-16 rounded-full border border-blue-400/50" />
+            <div className="vybe-sonar absolute h-16 w-16 rounded-full border border-primary/40" />
             {/* Outer rotating dashed orbital ring */}
-            <div className="vybe-orbit-slow absolute h-28 w-28 rounded-full border border-dashed border-blue-400/40" />
+            <div className="vybe-orbit-slow absolute h-28 w-28 rounded-full border border-dashed border-primary/35" />
             {/* Inner counter-rotating ring */}
-            <div className="vybe-orbit-reverse absolute h-20 w-20 rounded-full border border-blue-500/40 border-t-blue-400" />
+            <div className="vybe-orbit-reverse absolute h-20 w-20 rounded-full border border-primary/35 border-t-primary" />
             {/* Third orbit carrying traveling nodes */}
             <div className="vybe-dot-orbit absolute h-36 w-36" aria-hidden="true">
-              <span className="absolute top-0 left-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-blue-400 shadow-[0_0_6px_2px_rgba(96,165,250,0.8)]" />
-              <span className="absolute right-0 bottom-0 h-1.5 w-1.5 translate-x-1/2 translate-y-1/2 rounded-full bg-violet-400 shadow-[0_0_6px_2px_rgba(167,139,250,0.8)]" />
-              <span className="absolute bottom-0 left-1/2 h-1.5 w-1.5 -translate-x-1/2 translate-y-1/2 rounded-full bg-sky-400 shadow-[0_0_6px_2px_rgba(56,189,248,0.8)]" />
+              <span className="absolute top-0 left-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/80" />
+              <span className="absolute right-0 bottom-0 h-1.5 w-1.5 translate-x-1/2 translate-y-1/2 rounded-full bg-primary/60" />
+              <span className="absolute bottom-0 left-1/2 h-1.5 w-1.5 -translate-x-1/2 translate-y-1/2 rounded-full bg-emerald-400" />
             </div>
             {/* Core Icon */}
-            <div className="relative flex h-13 w-13 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-xl shadow-blue-600/40 ring-4 ring-blue-500/25">
+            <div className="relative flex h-13 w-13 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-xl ring-4 ring-primary/20">
               <Zap size={22} strokeWidth={2.5} />
             </div>
             <span className="mt-2 rounded-full border border-border bg-background/95 px-2.5 py-0.5 font-mono text-[9px] font-semibold tracking-wider text-muted-foreground uppercase shadow-sm">
@@ -280,7 +280,7 @@ export default function VybeHeroShowcase() {
           {/* Step 1 (Top-Left): Floating Incoming Chat Card with progressive message reveal */}
           <div className="vybe-enter vybe-float-slow absolute top-1 left-1 z-20 w-56 rounded-2xl border border-border bg-background/95 p-3 shadow-lg backdrop-blur-md">
             <div className="mb-1 flex items-center justify-between text-[9px] font-semibold tracking-wider text-muted-foreground uppercase">
-              <span className="inline-flex items-center gap-1 text-blue-500">
+              <span className="inline-flex items-center gap-1 text-primary">
                 <MessageSquare size={10} /> 01 · Instant Chat
               </span>
               <span>Now</span>
@@ -360,20 +360,20 @@ export default function VybeHeroShowcase() {
 
           {/* Step 3 (Bottom-Left): Outgoing Reply + Continuous Audio Waveform */}
           <div className="vybe-enter vybe-float-alt absolute bottom-1 left-1 z-20 w-56 rounded-2xl border border-border bg-background/95 p-3 shadow-lg backdrop-blur-md [animation-delay:220ms]">
-            <div className="flex items-center justify-between gap-2 rounded-xl bg-blue-600 px-2.5 py-1.5 text-white">
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-primary px-2.5 py-1.5 text-primary-foreground">
               <span className="text-[11px] font-medium">Joining the room now!</span>
               <CheckCheck size={13} className="shrink-0 opacity-90" />
             </div>
             <div className="mt-2 flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
                 <span className="relative flex h-5 w-5 items-center justify-center" aria-hidden="true">
-                  <span className="vybe-voice-ring absolute inset-0 rounded-full bg-blue-500/30" />
-                  <Mic size={11} className="relative text-blue-500" />
+                  <span className="vybe-voice-ring absolute inset-0 rounded-full bg-primary/25" />
+                  <Mic size={11} className="relative text-primary" />
                 </span>
                 <span className="flex gap-0.5">
-                  <span className="h-1.5 w-1.5 rounded-full bg-blue-500 animate-pulse" />
-                  <span className="h-1.5 w-1.5 rounded-full bg-blue-500/70 animate-pulse [animation-delay:200ms]" />
-                  <span className="h-1.5 w-1.5 rounded-full bg-blue-500/40 animate-pulse [animation-delay:400ms]" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-primary/70 animate-pulse [animation-delay:200ms]" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-primary/40 animate-pulse [animation-delay:400ms]" />
                 </span>
                 <span>Voice active</span>
               </div>
@@ -385,7 +385,7 @@ export default function VybeHeroShowcase() {
                       height: `${Math.round(h * 15)}px`,
                       animationDelay: `${idx * 95}ms`,
                     }}
-                    className="vybe-wave-bar w-0.5 rounded-full bg-blue-500"
+                    className="vybe-wave-bar w-0.5 rounded-full bg-primary"
                   />
                 ))}
               </div>
@@ -415,7 +415,7 @@ export default function VybeHeroShowcase() {
       {/* Compact Mobile Hero Pill */}
       <div className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card/85 px-4 py-3 backdrop-blur-md sm:hidden">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-600 text-white">
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary text-primary-foreground">
             <Sparkles size={15} />
           </div>
           <div>

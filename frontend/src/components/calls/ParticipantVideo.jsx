@@ -96,12 +96,12 @@ export default function ParticipantVideo({
 
   return (
     <div
-      className={`relative flex h-full w-full items-center justify-center overflow-hidden border bg-zinc-950 transition-all duration-200 ${
+      className={`relative flex h-full w-full items-center justify-center overflow-hidden border bg-[#0A0A0A] transition-all duration-200 ${
         compact ? 'rounded-xl' : 'rounded-2xl shadow-sm'
       } ${
         isSpeaking
-          ? 'border-blue-500 ring-2 ring-blue-500/40'
-          : 'border-zinc-200/80 dark:border-white/10'
+          ? 'border-[#35C98A] ring-2 ring-[#35C98A]/35'
+          : 'border-zinc-200/80 dark:border-[#292929]'
       }`}
     >
       {hasVideo ? (

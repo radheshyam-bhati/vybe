@@ -25,7 +25,7 @@ function FieldIcon({ children }) {
 }
 
 const inputCls =
-  'h-10 w-full rounded-xl border border-border bg-input pr-4 pl-10 text-sm text-foreground placeholder:text-muted-foreground transition-all duration-200 hover:border-blue-500/40 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/15 focus:outline-none';
+  'h-10 w-full rounded-xl border border-border bg-input pr-4 pl-10 text-sm text-foreground placeholder:text-muted-foreground transition-all duration-200 hover:border-foreground/30 focus:border-ring focus:ring-2 focus:ring-ring/20 focus:outline-none';
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -259,7 +259,7 @@ export default function LoginPage() {
           type="button"
           onClick={onPasskey}
           disabled={passkeyLoading}
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm font-semibold text-primary transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-500/40 hover:bg-accent active:translate-y-0 disabled:opacity-50"
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-secondary px-4 py-2.5 text-sm font-semibold text-foreground transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/30 hover:bg-accent active:translate-y-0 disabled:opacity-50"
         >
           <Fingerprint size={16} />
           <span>{passkeyLoading ? 'Waiting for passkey…' : 'Sign in with a passkey'}</span>
