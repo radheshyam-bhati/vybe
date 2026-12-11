@@ -5,7 +5,6 @@ import com.pscp.entity.User;
 import com.pscp.repository.AdminRepository;
 import com.pscp.repository.UserRepository;
 import com.pscp.service.AdminSessionService;
-import com.pscp.service.SessionService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
