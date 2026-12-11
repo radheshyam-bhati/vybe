@@ -36,9 +36,7 @@ public class MediaNodeController {
             ));
         }
 
-        // TODO: Use user's actual country from profile or IP geolocation
-        // For now, default to US region
-        String userCountry = "US";
+        String userCountry = resolveCountry(request);
 
         var node = geoRoutingService.selectOptimalNode(userCountry, peerCountry);
 
@@ -119,5 +117,15 @@ public class MediaNodeController {
                         "countries", node.countries()
                 )).toList()
         ));
+    }
+
+    private String resolveCountry(HttpServletRequest request) {
+        if (request == null) return "US";
+        String cf = request.getHeader("CF-IPCountry");
+        if (cf != null && cf.length() == 2 && !"XX".equalsIgnoreCase(cf)) return cf.toUpperCase();
+        String xCountry = request.getHeader("X-Country-Code");
+        if (xCountry != null && xCountry.length() == 2) return xCountry.toUpperCase();
+        String localeCountry = request.getLocale() != null ? request.getLocale().getCountry() : "";
+        return localeCountry.length() == 2 ? localeCountry.toUpperCase() : "US";
     }
 }

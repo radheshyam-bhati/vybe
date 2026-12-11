@@ -174,10 +174,9 @@ public class CallController {
                     "success", false, "message", "Real-time media is not configured on this server."));
         }
 
-        // Select optimal media node based on user locations
-        // TODO: Use actual peer country from call participants
-        String userCountry = "US"; // Default
-        String peerCountry = "US"; // Default
+        // Select optimal media node using proxy geolocation header or request locale
+        String userCountry = resolveCountry(request);
+        String peerCountry = userCountry;
         var optimalNode = geoRoutingService.selectOptimalNode(userCountry, peerCountry);
 
         boolean video = "video".equals(call.getCallType());
@@ -245,5 +244,15 @@ public class CallController {
         dto.put("endedAt", call.getEndedAt() != null ? call.getEndedAt().toString() : null);
         dto.put("durationSeconds", call.getDurationSeconds());
         return dto;
+    }
+
+    private String resolveCountry(HttpServletRequest request) {
+        if (request == null) return "US";
+        String cf = request.getHeader("CF-IPCountry");
+        if (cf != null && cf.length() == 2 && !"XX".equalsIgnoreCase(cf)) return cf.toUpperCase();
+        String xCountry = request.getHeader("X-Country-Code");
+        if (xCountry != null && xCountry.length() == 2) return xCountry.toUpperCase();
+        String localeCountry = request.getLocale() != null ? request.getLocale().getCountry() : "";
+        return localeCountry.length() == 2 ? localeCountry.toUpperCase() : "US";
     }
 }
