@@ -103,6 +103,7 @@ public class MediaTokenService {
         if (audio) sources.add("microphone");
         if (video) sources.add("camera");
         sources.add("screen_share");
+        sources.add("screen_share_audio");
         return sources;
     }
 

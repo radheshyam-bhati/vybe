@@ -56,9 +56,10 @@ export default function ScreenShareControls({ onClose }) {
 
       const stream = await startScreenShare(options);
       const videoTrack = stream.getVideoTracks()[0];
+      const audioTrack = stream.getAudioTracks()[0];
 
       // Create LiveKit track with simulcast
-      const { LocalVideoTrack, Track } = await import('livekit-client');
+      const { LocalVideoTrack, LocalAudioTrack, Track } = await import('livekit-client');
       const lkTrack = new LocalVideoTrack(videoTrack, undefined, false);
 
       // Publish to room
@@ -74,6 +75,13 @@ export default function ScreenShareControls({ onClose }) {
             maxFramerate: 15,
           },
         });
+        if (audioTrack) {
+          const lkAudioTrack = new LocalAudioTrack(audioTrack, undefined, false);
+          await room.localParticipant.publishTrack(lkAudioTrack, {
+            name: 'screen_share_audio',
+            source: Track.Source.ScreenShareAudio,
+          });
+        }
       }
 
       // Set up viewer controller if we have a video element

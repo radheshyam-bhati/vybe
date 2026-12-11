@@ -771,9 +771,24 @@ export async function toggleScreenShare() {
       });
       screenShareEnabled = true;
     } catch (e) {
-      console.warn('[Media] screen share failed:', e);
-      useUiStore.getState().toast(e?.message || 'Screen sharing is not available', 'error');
-      screenShareEnabled = false;
+      const msg = String(e?.message || '');
+      const userCancelled = e?.name === 'NotAllowedError' || msg.toLowerCase().includes('permission denied') || msg.toLowerCase().includes('cancelled');
+      if (!userCancelled) {
+        // Retry without screen audio if browser/OS lacks system-audio capture support
+        try {
+          await room.localParticipant.setScreenShareEnabled(true, { audio: false });
+          screenShareEnabled = true;
+          useUiStore.getState().toast('Screen shared without system audio (not supported on this source)', 'info');
+        } catch (fallbackErr) {
+          console.warn('[Media] screen share failed:', fallbackErr);
+          useUiStore.getState().toast(fallbackErr?.message || 'Screen sharing is not available', 'error');
+          screenShareEnabled = false;
+        }
+      } else {
+        console.warn('[Media] screen share cancelled:', e);
+        useUiStore.getState().toast(e?.message || 'Screen sharing was cancelled', 'info');
+        screenShareEnabled = false;
+      }
     }
   }
   useCallStore.getState().setScreenShare(screenShareEnabled);
