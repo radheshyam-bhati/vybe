@@ -129,14 +129,15 @@ async function fetchCallToken(callId) {
 /**
  * Join the media room for a call session.
  * @param {string} callId
- * @param {{ withVideo?: boolean }} [opts]
+ * @param {{ withVideo?: boolean, publishAudio?: boolean, publishVideo?: boolean, selectedDevices?: { audioinput?: string, videoinput?: string, audiooutput?: string } }} [opts]
  */
 export async function joinCall(callId, opts = {}) {
   const { url, token } = await fetchCallToken(callId);
   await joinRoom(url, token, {
     kind: opts.withVideo ? 'video' : 'audio',
-    publishAudio: true,
-    publishVideo: !!opts.withVideo
+    publishAudio: opts.publishAudio ?? false,  // Default OFF like meetings
+    publishVideo: opts.publishVideo ?? false,  // Default OFF like meetings
+    selectedDevices: opts.selectedDevices,
   });
 }
 
@@ -187,32 +188,32 @@ export async function joinMeetingAsGuest(joinToken, displayName, email = '', opt
   return data;
 }
 
-async function joinRoom(url, token, { kind, publishAudio, publishVideo, skipSignaling = false }) {
+async function joinRoom(url, token, { kind, publishAudio, publishVideo, selectedDevices, skipSignaling = false }) {
   if (room) {
     throw new Error('Already in a call');
   }
 
   const { Room, RoomEvent, AudioPresets, VideoPresets } = await lkModule();
+  
+  // Build capture constraints with selected devices
+  const audioConstraints = selectedDevices?.audioinput
+    ? { deviceId: { exact: selectedDevices.audioinput }, autoGainControl: true, echoCancellation: true, noiseSuppression: true, voiceIsolation: true, channelCount: 1, sampleRate: 48_000 }
+    : { autoGainControl: true, echoCancellation: true, noiseSuppression: true, voiceIsolation: true, channelCount: 1, sampleRate: 48_000 };
+  
+  const videoConstraints = selectedDevices?.videoinput
+    ? { deviceId: { exact: selectedDevices.videoinput }, resolution: VideoPresets.h2160.resolution, frameRate: 30 }
+    : { resolution: VideoPresets.h2160.resolution, frameRate: 30 };
+
   const r = new Room({
     adaptiveStream: true,
     dynacast: true,
     disconnectOnPageLeave: false,
-    audioCaptureDefaults: {
-      autoGainControl: true,
-      echoCancellation: true,
-      noiseSuppression: true,
-      voiceIsolation: true,
-      channelCount: 1,
-      sampleRate: 48_000,
-    },
-    videoCaptureDefaults: {
-      resolution: VideoPresets.h2160.resolution,
-      frameRate: 30,
-    },
+    audioCaptureDefaults: audioConstraints,
+    videoCaptureDefaults: videoConstraints,
     publishDefaults: {
       audioPreset: AudioPresets.music,
-      dtx: false,               // Keep speech crisp without clipping first syllables
-      red: true,                // Redundant Audio Data (RFC 2198) for packet-loss recovery
+      dtx: false,
+      red: true,
       simulcast: true,
       videoCodec: 'vp8',
       backupCodec: true,
@@ -344,6 +345,15 @@ async function joinRoom(url, token, { kind, publishAudio, publishVideo, skipSign
     'Connection to media server timed out. Check your network and try again.'
   );
   activeKind = kind;
+
+  // Set audio output device if selected
+  if (selectedDevices?.audiooutput && r.localParticipant) {
+    try {
+      await r.localParticipant.setAudioOutput(selectedDevices.audiooutput);
+    } catch (e) {
+      console.warn('[Media] Failed to set audio output device:', e);
+    }
+  }
 
   // Connect signaling WebSocket for authenticated users (guests use meeting-scoped LiveKit DataChannel + REST)
   if (!skipSignaling) {

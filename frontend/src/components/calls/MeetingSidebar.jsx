@@ -46,6 +46,8 @@ export default function MeetingSidebar({
   onRequestControl,
   onEndControl,
 }) {
+  // Disable remote control for group calls (>2 participants)
+  const isGroupCall = totalParticipants > 2;
   return (
     <aside
       className={`fixed inset-y-0 right-0 z-30 flex flex-col border-l border-zinc-200 bg-white transition-all duration-300 ease-out dark:border-border dark:bg-secondary lg:static ${visible
@@ -131,29 +133,37 @@ export default function MeetingSidebar({
               <span>Remote Control</span>
             </h4>
             <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-500 dark:bg-[#181818] dark:text-[#A3A3A3]">
-              {rcSession ? 'Active' : 'Permission required'}
+              {rcSession ? 'Active' : isGroupCall ? '1:1 only' : 'Permission required'}
             </span>
           </div>
-          <p className="text-[11px] leading-relaxed text-zinc-500 dark:text-muted-foreground">
-            Assist a participant only after they approve your request. Control can be stopped anytime.
-          </p>
-          {rcSession ? (
-            <button
-              onClick={onEndControl}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-destructive/15 px-3 py-2 text-xs font-medium text-destructive transition-colors hover:bg-destructive/25"
-            >
-              <MonitorCog size={14} />
-              <span>Stop Control ({rcSession.mode})</span>
-            </button>
+          {isGroupCall ? (
+            <p className="text-[11px] leading-relaxed text-amber-500">
+              Remote control is only available in 1:1 calls (FaceTime-style). Current call has {totalParticipants} participants.
+            </p>
           ) : (
-            <button
-              onClick={onRequestControl}
-              disabled={remoteCount === 0}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-medium transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-border dark:bg-[#181818] dark:text-white dark:hover:bg-accent"
-            >
-              <MonitorCog size={14} />
-              <span>Request Remote Control</span>
-            </button>
+            <>
+              <p className="text-[11px] leading-relaxed text-zinc-500 dark:text-muted-foreground">
+                Assist a participant only after they approve your request. Control can be stopped anytime.
+              </p>
+              {rcSession ? (
+                <button
+                  onClick={onEndControl}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-destructive/15 px-3 py-2 text-xs font-medium text-destructive transition-colors hover:bg-destructive/25"
+                >
+                  <MonitorCog size={14} />
+                  <span>Stop Control ({rcSession.mode})</span>
+                </button>
+              ) : (
+                <button
+                  onClick={onRequestControl}
+                  disabled={remoteCount === 0}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-medium transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-border dark:bg-[#181818] dark:text-white dark:hover:bg-accent"
+                >
+                  <MonitorCog size={14} />
+                  <span>Request Remote Control</span>
+                </button>
+              )}
+            </>
           )}
         </div>
       </div>

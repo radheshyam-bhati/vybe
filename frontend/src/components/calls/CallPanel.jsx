@@ -5,7 +5,9 @@ import { useUiStore } from '../../store/uiStore.js';
 import { mediaService, onMediaEvent } from '../../services/media.service.js';
 import { callService } from '../../services/call.service.js';
 import { createRemoteControlManager } from '../../services/remoteControl.service.js';
+import { sttService } from '../../services/stt.service.js';
 import Spinner from '../ui/Spinner.jsx';
+import PrejoinScreen from './PrejoinScreen.jsx';
 import ScreenShareModal from './ScreenShareModal.jsx';
 import RemoteControlIndicator from './RemoteControlIndicator.jsx';
 import RemoteControlRequestModal from './RemoteControlRequestModal.jsx';
@@ -17,6 +19,8 @@ import MeetingSidebar from './MeetingSidebar.jsx';
 import MeetingChatSidebar from './MeetingChatSidebar.jsx';
 import VideoGrid from './VideoGrid.jsx';
 import ScreenShareView from './ScreenShareView.jsx';
+import BudgetChip from './BudgetChip.jsx';
+import TranscriptRail from './TranscriptRail.jsx';
 
 const PREF_KEY = (callId) => `vybe.meeting.ui.${callId || 'default'}`;
 
@@ -39,6 +43,9 @@ export default function CallPanel() {
   const showScreenShareControls = useCallStore((s) => s.showScreenShareControls);
   const user = useAuthStore((s) => s.user);
   const toast = useUiStore((s) => s.toast);
+  const setConnected = useCallStore((s) => s.setConnected);
+  const startCall = useCallStore((s) => s.startCall);
+  const endCall = useCallStore((s) => s.endCall);
 
   const localRef = useRef(null);
   const stageRef = useRef(null);
@@ -49,6 +56,9 @@ export default function CallPanel() {
   const [screenShares, setScreenShares] = useState([]);
   const [participants, setParticipants] = useState(() => mediaService.getParticipantSnapshots());
   const [elapsed, setElapsed] = useState(0);
+
+  // Pre-join state (for 1:1 calls)
+  const [showPrejoin, setShowPrejoin] = useState(true);
 
   // Independent UI visibility states
   const [sidebarVisible, setSidebarVisible] = useState(() => {
@@ -86,6 +96,11 @@ export default function CallPanel() {
   const setRCSession = useCallStore((s) => s.setRemoteControlSession);
   const clearRCSession = useCallStore((s) => s.clearRemoteControlSession);
   const setIncomingRCRequest = useCallStore((s) => s.setIncomingRemoteControlRequest);
+
+  // STT / Captions
+  const [sttActive, setSttActive] = useState(false);
+  const [transcripts, setTranscripts] = useState([]);
+  const sttUnsubRef = useRef(null);
 
   // Persist UI preferences per active meeting
   useEffect(() => {
@@ -337,15 +352,105 @@ export default function CallPanel() {
     };
   }, [videoOff, connected, isPresenting, showThumbnails, presentationExpanded, remoteParticipants.length]);
 
+  // Handle pre-join completion
+  const handlePrejoinComplete = useCallback(async (opts) => {
+    setShowPrejoin(false);
+    try {
+      const callType = activeCall.type === 'video' ? 'video' : 'audio';
+      await mediaService.joinCall(activeCall.callId, {
+        withVideo: callType === 'video',
+        publishAudio: opts.publishAudio,
+        publishVideo: opts.publishVideo,
+        selectedDevices: opts.selectedDevices,
+      });
+    } catch (err) {
+      setShowPrejoin(true);
+      toast(err.message || 'Failed to join call', 'error');
+    }
+  }, [activeCall, toast]);
+
+  // STT / Captions pipeline
+  useEffect(() => {
+    if (!connected || activeCall?.type !== 'meeting') return;
+    
+    let cancelled = false;
+    
+    const initSTT = async () => {
+      try {
+        // Subscribe to remote transcripts
+        sttUnsubRef.current = sttService.onRemoteTranscript((transcript) => {
+          setTranscripts(prev => [...prev.slice(-49), transcript]); // Keep last 50
+        });
+        
+        // Initialize local STT (only if mic is on)
+        const micPub = mediaService.getRoom()?.localParticipant?.getTrackPublication('microphone');
+        if (micPub?.track) {
+          await sttService.initSTT({
+            onTranscript: (transcript) => {
+              setTranscripts(prev => [...prev.slice(-49), transcript]);
+            },
+          });
+          setSttActive(true);
+        }
+      } catch (e) {
+        console.warn('[CallPanel] STT init failed:', e);
+        // Non-fatal, continue without captions
+      }
+    };
+    
+    initSTT();
+    
+    return () => {
+      cancelled = true;
+      sttService.stopSTT();
+      if (sttUnsubRef.current) {
+        sttUnsubRef.current();
+        sttUnsubRef.current = null;
+      }
+      setSttActive(false);
+    };
+  }, [connected, activeCall?.type]);
+
+  // Re-initialize STT when mic is toggled
+  useEffect(() => {
+    if (!connected || activeCall?.type !== 'meeting' || !sttActive) return;
+    
+    const micPub = mediaService.getRoom()?.localParticipant?.getTrackPublication('microphone');
+    if (micPub?.track && !sttService.isSTTActive()) {
+      sttService.initSTT({
+        onTranscript: (transcript) => {
+          setTranscripts(prev => [...prev.slice(-49), transcript]);
+        },
+      }).catch(console.warn);
+    }
+  }, [muted, connected, activeCall?.type, sttActive]);
+
   // Clean teardown only when CallPanel unmounts
   useEffect(() => {
     return () => {
       mediaService.leaveCall().catch(() => { });
+      sttService.stopSTT();
       useCallStore.getState().endCall();
     };
   }, []);
 
   if (!activeCall) return null;
+
+  // Show pre-join screen for 1:1 calls (not meetings, which have their own pre-join)
+  if (showPrejoin && activeCall.type !== 'meeting') {
+    return (
+      <PrejoinScreen
+        callType={activeCall.type}
+        conversationId={activeCall.conversationId}
+        peerName={activeCall.peerName || 'Call'}
+        onJoin={handlePrejoinComplete}
+        onCancel={() => {
+          endCall();
+          mediaService.leaveCall().catch(() => {});
+        }}
+      />
+    );
+  }
 
   const fmt = (s) => {
     const h = Math.floor(s / 3600);
@@ -418,10 +523,17 @@ export default function CallPanel() {
   };
 
   const requestControl = async () => {
+    // Restrict remote control to 1:1 calls only (FaceTime-style)
+    const totalParticipants = participants.length;
+    if (totalParticipants > 2) {
+      toast('Remote control is only available in 1:1 calls', 'info');
+      return;
+    }
+    
     const remoteList = Array.from(mediaService.getRoom()?.remoteParticipants?.values() || []);
     const peerId = remoteParticipants[0]?.identity || remoteList[0]?.identity || activeCall.peerId;
     if (!peerId) {
-      toast('Wait for another participant to join before requesting control', 'info');
+      toast('Wait for the other participant to join before requesting control', 'info');
       return;
     }
     if (!rcManagerRef.current) {
@@ -633,6 +745,22 @@ export default function CallPanel() {
             guestToken={activeCall.guestToken || null}
             onClose={() => setChatVisible(false)}
             onUnreadChange={setUnreadChatCount}
+          />
+        )}
+
+        {/* Transcript Rail / Live Captions */}
+        {isMeeting && (
+          <TranscriptRail
+            transcripts={transcripts}
+            isActive={sttActive || transcripts.length > 0}
+            sttActive={sttActive}
+            onToggle={() => {}}
+            onClear={() => setTranscripts([])}
+            onCopy={() => {
+              const text = transcripts.map(t => `${t.speakerName || 'Unknown'}: ${t.text}`).join('\n');
+              navigator.clipboard.writeText(text);
+              toast('Transcript copied to clipboard', 'success');
+            }}
           />
         )}
       </div>

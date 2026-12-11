@@ -131,9 +131,9 @@ export class RemoteControlManager {
   /**
    * Request remote control of another user's screen
    * @param {string} targetUserId - User ID to control
-   * @param {string} mode - Permission mode
+   * @param {string} mode - Permission mode (defaults to MOUSE_ONLY for FaceTime-style)
    */
-  async requestControl(targetUserId, mode = RemoteControlMode.FULL) {
+  async requestControl(targetUserId, mode = RemoteControlMode.MOUSE_ONLY) {
     if (this.session) {
       throw new Error('Already in a remote control session');
     }

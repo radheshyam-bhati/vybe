@@ -18,6 +18,7 @@ import {
   ChevronUp,
   MessageSquare,
 } from 'lucide-react';
+import BudgetChip from './BudgetChip.jsx';
 
 export default function MeetingToolbar({
   effectiveVisible,
@@ -120,6 +121,11 @@ export default function MeetingToolbar({
                 </span>
               )}
             </button>
+          )}
+
+          {/* Budget Chip - LiveKit quota (meetings only) */}
+          {isMeeting && (
+            <BudgetChip expectedParticipants={totalParticipants} expectedDurationMinutes={30} showDetails={true} />
           )}
 
           <button

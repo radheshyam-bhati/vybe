@@ -78,14 +78,19 @@ export default function InvitePeopleModal({
         ? data.results
         : parsed.map((email) => ({ email, sent: !!data?.sent }));
       setResults(list);
+      const deliveredCount = list.filter((r) => r.delivered || r.sent).length;
       const sentCount = list.filter((r) => r.sent).length;
-      if (sentCount === list.length) {
-        toast(`Invitation sent to ${sentCount} recipient${sentCount > 1 ? 's' : ''}`, 'success');
+      if (deliveredCount === list.length) {
+        if (sentCount === list.length) {
+          toast(`Invitation sent to ${sentCount} recipient${sentCount > 1 ? 's' : ''}`, 'success');
+        } else {
+          toast(`Invitation delivered to ${deliveredCount} recipient${deliveredCount > 1 ? 's' : ''} (${sentCount} via email, ${deliveredCount - sentCount} via in-app)`, 'success');
+        }
         setEmailsInput('');
-      } else if (sentCount > 0) {
-        toast(`Sent ${sentCount} of ${list.length} invitations`, 'info');
+      } else if (deliveredCount > 0) {
+        toast(`Delivered ${deliveredCount} of ${list.length} invitations`, 'info');
       } else {
-        toast('Email delivery is currently unavailable on the server', 'error');
+        toast('Could not deliver invitations. Email service may be unavailable.', 'error');
       }
     } catch (err) {
       toast(err?.message || 'Could not send invitations', 'error');
@@ -202,15 +207,23 @@ export default function InvitePeopleModal({
                   className="flex items-center justify-between rounded-lg border border-border bg-muted/30 px-3 py-1.5 text-xs"
                 >
                   <span className="truncate">{r.email}</span>
-                  {r.sent ? (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-500">
-                      <Check size={12} /> Sent
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-500">
-                      <AlertCircle size={12} /> Not delivered
-                    </span>
-                  )}
+                  <div className="flex items-center gap-1.5">
+                    {r.sent && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-500" title="Email sent">
+                        <Check size={12} /> Email
+                      </span>
+                    )}
+                    {r.inAppDelivered && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-500" title="In-app notification delivered">
+                        <Check size={12} /> In-app
+                      </span>
+                    )}
+                    {!r.sent && !r.inAppDelivered && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-500" title="Not delivered">
+                        <AlertCircle size={12} /> Failed
+                      </span>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
