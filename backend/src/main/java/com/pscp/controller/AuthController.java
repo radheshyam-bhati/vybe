@@ -65,6 +65,8 @@ public class AuthController {
     @Value("${vybe.auth.google.client-id:}")
     private String googleClientId;
 
+    private volatile GoogleIdTokenVerifier cachedGoogleVerifier;
+
     public AuthController(UserRepository userRepository,
             DeviceRepository deviceRepository,
             EmailVerificationTokenRepository emailVerificationTokenRepository,
@@ -304,9 +306,7 @@ public class AuthController {
         }
 
         try {
-            GoogleIdTokenVerifier verifier = new GoogleIdTokenVerifier.Builder(new NetHttpTransport(), new GsonFactory())
-                    .setAudience(Collections.singletonList(googleClientId))
-                    .build();
+            GoogleIdTokenVerifier verifier = getGoogleVerifier();
 
             GoogleIdToken idToken = verifier.verify(request.getIdToken());
             if (idToken != null) {
@@ -388,6 +388,22 @@ public class AuthController {
         } catch (Exception e) {
             return ResponseEntity.status(401).body(Map.of("success", false, "message", "Authentication failed: " + e.getMessage()));
         }
+    }
+
+    private GoogleIdTokenVerifier getGoogleVerifier() {
+        GoogleIdTokenVerifier v = cachedGoogleVerifier;
+        if (v == null) {
+            synchronized (this) {
+                v = cachedGoogleVerifier;
+                if (v == null) {
+                    v = new GoogleIdTokenVerifier.Builder(new NetHttpTransport(), GsonFactory.getDefaultInstance())
+                            .setAudience(Collections.singletonList(googleClientId))
+                            .build();
+                    cachedGoogleVerifier = v;
+                }
+            }
+        }
+        return v;
     }
 
     @GetMapping("/me")
