@@ -8,7 +8,7 @@ function csrfStore() {
     get: () => sessionStorage.getItem(CSRF_KEY),
     set: (t) => t && sessionStorage.setItem(CSRF_KEY, t),
     clear: () => sessionStorage.removeItem(CSRF_KEY),
-    getHeader: () => sessionStorage.getItem(CSRF_HDR_KEY) || 'X-CSRF-TOKEN',
+    getHeader: () => sessionStorage.getItem(CSRF_HDR_KEY) || 'X-XSRF-TOKEN',
     setHeader: (h) => h && sessionStorage.setItem(CSRF_HDR_KEY, h)
   };
 }

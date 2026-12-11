@@ -7,7 +7,7 @@
 // during an earlier bug the backend corrupted /assets/index-*.js, and this SW
 // caches assets cache-first, so a stale corrupted bundle could be served
 // forever. A new cache name makes every client fetch a clean copy.
-const CACHE_NAME = 'vybe-v6';
+const CACHE_NAME = 'vybe-v7';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -109,7 +109,12 @@ async function handleRequest(request, strategy) {
         return response;
       } catch {
         const cached = await cache.match(request);
-        return cached || new Response(JSON.stringify({ error: 'Offline' }), {
+        if (cached) return cached;
+        if (request.mode === 'navigate') {
+          const fallback = await cache.match('/index.html');
+          if (fallback) return fallback;
+        }
+        return new Response(JSON.stringify({ error: 'Offline' }), {
           status: 503,
           headers: { 'Content-Type': 'application/json' },
         });
