@@ -20,7 +20,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.UUID;
 
 @Tag(name = "Reports", description = "Submit and manage user reports and message reports")
 @RestController

@@ -90,7 +90,7 @@ public class WebAuthnController {
         this.rpId = rpId;
         this.rpName = rpName;
         this.allowedOrigins = Arrays.stream(allowedOrigins.split(","))
-                .map(String::trim)
+                .map(s -> s.trim())
                 .filter(s -> !s.isEmpty())
                 .map(Origin::new)
                 .collect(Collectors.toSet());
@@ -180,11 +180,11 @@ public class WebAuthnController {
             AAGUID aaguid = attested.getAaguid();
             credential.setAaguid(aaguid != null ? aaguid.getBytes() : null);
             COSEKey coseKey = attested.getCOSEKey();
-            credential.setPublicKeyCose(objectConverter.getCborConverter().writeValueAsBytes(coseKey));
+            credential.setPublicKeyCose(objectConverter.getCborMapper().writeValueAsBytes(coseKey));
             credential.setSignCount(authenticatorData.getSignCount());
             credential.setTransports(registrationData.getTransports() == null ? null
                     : registrationData.getTransports().stream()
-                            .map(AuthenticatorTransport::getValue)
+                            .map(t -> t.getValue())
                             .collect(Collectors.joining(",")));
             credential.setUvInitialized(authenticatorData.isFlagUV());
             credential.setBackupEligible(authenticatorData.isFlagBE());
@@ -336,7 +336,7 @@ public class WebAuthnController {
     }
 
     private CredentialRecordImpl toCredentialRecord(WebAuthnCredential credential) {
-        COSEKey coseKey = objectConverter.getCborConverter()
+        COSEKey coseKey = objectConverter.getCborMapper()
                 .readValue(credential.getPublicKeyCose(), COSEKey.class);
         AttestedCredentialData attested = new AttestedCredentialData(
                 credential.getAaguid() != null ? new AAGUID(credential.getAaguid()) : AAGUID.NULL,
@@ -344,7 +344,7 @@ public class WebAuthnController {
                 coseKey);
         Set<AuthenticatorTransport> transports = credential.getTransports() == null ? null
                 : Arrays.stream(credential.getTransports().split(","))
-                        .map(String::trim)
+                        .map(s -> s.trim())
                         .filter(s -> !s.isEmpty())
                         .map(AuthenticatorTransport::create)
                         .collect(Collectors.toSet());

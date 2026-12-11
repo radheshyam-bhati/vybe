@@ -48,9 +48,6 @@ class DatabaseInitializerTest {
     private AdminSessionService adminSessionService;
 
     @Autowired
-    private SessionService sessionService;
-
-    @Autowired
     private org.springframework.transaction.support.TransactionTemplate transactionTemplate;
 
     @BeforeEach
@@ -80,7 +77,7 @@ class DatabaseInitializerTest {
 
     private boolean adminExistsFor(User user) {
         return adminRepository.findByUserId(user.getId())
-                .map(Admin::isActive)
+                .map(a -> a.isActive())
                 .orElse(false);
     }
 

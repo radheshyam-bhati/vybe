@@ -109,7 +109,7 @@ public class DatabaseInitializer implements CommandLineRunner {
         boolean created = user == null;
         boolean passwordChanged = false;
 
-        if (created) {
+        if (user == null) {
             user = new User();
         }
 
@@ -140,7 +140,7 @@ public class DatabaseInitializer implements CommandLineRunner {
 
         user = userRepository.save(user);
 
-        if (created) {
+        if (admin == null) {
             admin = new Admin();
             admin.setUser(user);
         }
