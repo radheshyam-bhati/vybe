@@ -36,8 +36,16 @@ export default function ChatHeader({ conversation, onBack, searchOpen, onToggleS
         type: callType === 'video' ? 'video' : 'audio',
         direction: 'outgoing',
         peerId: other?.id,
-        peerName: name
+        peerName: name,
+        joined: true,
       });
+      if (!conversation.isGroup) {
+        if (call?.peerOnline || other?.online) {
+          toast(`Ringing ${name}…`, 'info');
+        } else {
+          toast(`${name} is offline — sent ring & call invite`, 'info');
+        }
+      }
     } catch (e) {
       toast(e.message || 'Could not start the call', 'error');
     }
@@ -90,7 +98,8 @@ export default function ChatHeader({ conversation, onBack, searchOpen, onToggleS
       const created = await callService.createMeeting(
         `${name} — Quick Meeting`,
         new Date().toISOString(),
-        conversation.id
+        conversation.id,
+        true
       );
       const m = created?.data || created;
       if (m?.joinUrl) {

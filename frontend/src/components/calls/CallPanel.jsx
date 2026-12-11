@@ -57,8 +57,10 @@ export default function CallPanel() {
   const [participants, setParticipants] = useState(() => mediaService.getParticipantSnapshots());
   const [elapsed, setElapsed] = useState(0);
 
-  // Pre-join state (for 1:1 calls)
-  const [showPrejoin, setShowPrejoin] = useState(true);
+  // Pre-join state (for 1:1 calls when media has not yet been joined)
+  const [showPrejoin, setShowPrejoin] = useState(
+    () => !activeCall?.joined && activeCall?.type !== 'meeting'
+  );
 
   // Independent UI visibility states
   const [sidebarVisible, setSidebarVisible] = useState(() => {

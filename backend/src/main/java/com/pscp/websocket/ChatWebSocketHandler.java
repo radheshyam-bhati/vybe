@@ -738,6 +738,20 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         }
     }
 
+    public boolean isUserOnline(UUID userId) {
+        WebSocketSession session = userSessions.get(userId);
+        return session != null && session.isOpen();
+    }
+
+    public boolean isAnyOtherMemberOnline(UUID conversationId, UUID excludeUserId) {
+        for (ConversationMember cm : memberRepository.findByConversationId(conversationId)) {
+            if (!cm.getUser().getId().equals(excludeUserId) && isUserOnline(cm.getUser().getId())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * Deliver an event to every member of a conversation except the caller.
      * Used to ring all participants when a call is invited.

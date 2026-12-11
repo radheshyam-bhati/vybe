@@ -3,6 +3,7 @@ package com.pscp.controller;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pscp.repository.FriendRequestRepository;
+import com.pscp.repository.FriendshipRepository;
 import com.pscp.repository.InvitationRepository;
 import com.pscp.repository.UserRepository;
 import jakarta.servlet.http.Cookie;
@@ -37,6 +38,9 @@ class InvitationControllerTest {
 
     @Autowired
     private InvitationRepository invitationRepository;
+
+    @Autowired
+    private FriendshipRepository friendshipRepository;
 
     @Autowired
     private FriendRequestRepository friendRequestRepository;
@@ -96,18 +100,15 @@ class InvitationControllerTest {
         // 3. Recipient signs up with inviteToken
         signupAndCookie(targetEmail, "newfriend1", "New Friend", token);
 
-        // 4. Invitation is marked ACCEPTED and a pending friend request exists
+        // 4. Invitation is marked ACCEPTED and bidirectional friendship is created directly
         var redeemed = invitationRepository.findById(savedInv.getId()).orElseThrow();
         assertThat(redeemed.getStatus()).isEqualTo("ACCEPTED");
         assertThat(redeemed.getAcceptedUserId()).isNotNull();
 
         var inviter = userRepository.findByEmail("inviter@vybe.test").orElseThrow();
         var recipient = userRepository.findByEmail(targetEmail).orElseThrow();
-        assertThat(friendRequestRepository.findBySenderIdAndReceiverId(inviter.getId(), recipient.getId()))
-                .isPresent()
-                .get()
-                .extracting("status")
-                .isEqualTo("PENDING");
+        assertThat(friendshipRepository.existsByUserIdAndFriendId(inviter.getId(), recipient.getId())).isTrue();
+        assertThat(friendshipRepository.existsByUserIdAndFriendId(recipient.getId(), inviter.getId())).isTrue();
 
         // 5. Token cannot be reused
         mockMvc.perform(get("/api/invitations/validate").param("token", token))

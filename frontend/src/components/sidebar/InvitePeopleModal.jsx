@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   X,
   Search,
@@ -24,6 +25,7 @@ import Button from '../ui/Button.jsx';
 import Spinner from '../ui/Spinner.jsx';
 
 export default function InvitePeopleModal({ onClose, initialTab = 'discover' }) {
+  const navigate = useNavigate();
   const toast = useUiStore((s) => s.toast);
   const loadFriends = useFriendStore((s) => s.load);
 
@@ -96,10 +98,15 @@ export default function InvitePeopleModal({ onClose, initialTab = 'discover' }) 
 
   const openChat = async (userId) => {
     try {
-      const conv = await conversationService.create(userId);
+      const [conv] = await Promise.all([
+        conversationService.create(userId),
+        friendService.sendRequest(userId).catch(() => {}),
+      ]);
       useConversationStore.getState().upsert(conv);
       useConversationStore.getState().setActive(conv.id);
+      loadFriends();
       onClose();
+      navigate('/');
     } catch (e) {
       toast(e.message || 'Could not open conversation', 'error');
     }
@@ -365,22 +372,25 @@ export default function InvitePeopleModal({ onClose, initialTab = 'discover' }) 
                         </p>
                       </div>
                     </div>
-                    {matchedUser.connectionStatus === 'CONNECTED' ? (
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {matchedUser.connectionStatus !== 'CONNECTED' && matchedUser.connectionStatus !== 'REQUEST_SENT' && (
+                        <Button
+                          variant="secondary"
+                          onClick={() => sendFriendRequest(matchedUser.id)}
+                          className="h-8 px-2.5 text-xs"
+                        >
+                          <UserPlus size={13} /> Add
+                        </Button>
+                      )}
+                      {matchedUser.connectionStatus === 'REQUEST_SENT' && (
+                        <span className="rounded-lg border border-border bg-card px-2 py-1 text-[11px] text-muted-foreground">
+                          Requested
+                        </span>
+                      )}
                       <Button onClick={() => openChat(matchedUser.id)} className="h-8 px-3 text-xs">
-                        <MessageSquare size={13} /> Message
+                        <MessageSquare size={13} /> Chat
                       </Button>
-                    ) : matchedUser.connectionStatus === 'REQUEST_SENT' ? (
-                      <span className="rounded-lg border border-border bg-card px-2.5 py-1 text-xs text-muted-foreground">
-                        Request Sent
-                      </span>
-                    ) : (
-                      <Button
-                        onClick={() => sendFriendRequest(matchedUser.id)}
-                        className="h-8 px-3 text-xs"
-                      >
-                        <UserPlus size={13} /> Add Friend
-                      </Button>
-                    )}
+                    </div>
                   </div>
                 </div>
               )}

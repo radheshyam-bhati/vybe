@@ -59,7 +59,8 @@ export default function IncomingCallModal() {
         type: incoming.callType === 'video' || incoming.withVideo ? 'video' : 'audio',
         direction: 'incoming',
         peerId: incoming.fromUserId,
-        peerName
+        peerName,
+        joined: true,
       });
       setConnected(true);
     } catch (e) {

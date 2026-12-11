@@ -1,12 +1,18 @@
 package com.pscp.service;
 
+import com.pscp.entity.Conversation;
+import com.pscp.entity.ConversationMember;
 import com.pscp.entity.FriendRequest;
+import com.pscp.entity.Friendship;
 import com.pscp.entity.Invitation;
 import com.pscp.entity.User;
+import com.pscp.repository.ConversationMemberRepository;
+import com.pscp.repository.ConversationRepository;
 import com.pscp.repository.FriendRequestRepository;
 import com.pscp.repository.FriendshipRepository;
 import com.pscp.repository.InvitationRepository;
 import com.pscp.repository.UserRepository;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,19 +34,25 @@ public class InvitationService {
     private final FriendshipRepository friendshipRepository;
     private final AuthEmailService authEmailService;
     private final NotificationService notificationService;
+    private final ConversationRepository conversationRepository;
+    private final ConversationMemberRepository conversationMemberRepository;
 
     public InvitationService(InvitationRepository invitationRepository,
                              UserRepository userRepository,
                              FriendRequestRepository friendRequestRepository,
                              FriendshipRepository friendshipRepository,
                              AuthEmailService authEmailService,
-                             NotificationService notificationService) {
+                             NotificationService notificationService,
+                             ObjectProvider<ConversationRepository> conversationRepositoryProvider,
+                             ObjectProvider<ConversationMemberRepository> conversationMemberRepositoryProvider) {
         this.invitationRepository = invitationRepository;
         this.userRepository = userRepository;
         this.friendRequestRepository = friendRequestRepository;
         this.friendshipRepository = friendshipRepository;
         this.authEmailService = authEmailService;
         this.notificationService = notificationService;
+        this.conversationRepository = conversationRepositoryProvider.getIfAvailable();
+        this.conversationMemberRepository = conversationMemberRepositoryProvider.getIfAvailable();
     }
 
     public String generateToken() {
@@ -201,39 +213,70 @@ public class InvitationService {
 
             User inviter = inv.getInviter();
             if (inviter != null && !inviter.getId().equals(newUser.getId())) {
-                // Create a pending connection request from inviter -> newUser if not already connected/requested
-                boolean alreadyFriends = friendshipRepository.existsByUserIdAndFriendId(inviter.getId(), newUser.getId())
-                        || friendshipRepository.existsByUserIdAndFriendId(newUser.getId(), inviter.getId());
-                boolean alreadyRequested = friendRequestRepository.findBySenderIdAndReceiverId(inviter.getId(), newUser.getId()).isPresent()
-                        || friendRequestRepository.findBySenderIdAndReceiverId(newUser.getId(), inviter.getId()).isPresent();
-
-                if (!alreadyFriends && !alreadyRequested) {
-                    FriendRequest fr = new FriendRequest();
-                    fr.setSender(inviter);
-                    fr.setReceiver(newUser);
-                    fr.setStatus("PENDING");
-                    friendRequestRepository.save(fr);
+                // Directly connect inviter and newUser as contacts and ensure a DM conversation exists
+                // so both can immediately message and call each other.
+                if (!friendshipRepository.existsByUserIdAndFriendId(inviter.getId(), newUser.getId())) {
+                    Friendship f1 = new Friendship();
+                    f1.setUser(inviter);
+                    f1.setFriend(newUser);
+                    friendshipRepository.save(f1);
                 }
+                if (!friendshipRepository.existsByUserIdAndFriendId(newUser.getId(), inviter.getId())) {
+                    Friendship f2 = new Friendship();
+                    f2.setUser(newUser);
+                    f2.setFriend(inviter);
+                    friendshipRepository.save(f2);
+                }
+                ensureDirectConversation(inviter, newUser);
 
                 notificationService.createNotification(
                         inviter.getId(),
                         "invitation_accepted",
                         newUser.getDisplayName() + " joined Vybe",
-                        newUser.getDisplayName() + " accepted your invitation and received your connection request.",
+                        newUser.getDisplayName() + " accepted your invitation and is now in your contacts & chat.",
                         newUser.getId(),
                         "USER"
                 );
                 notificationService.createNotification(
                         newUser.getId(),
-                        "friend_request",
-                        "Connection request from " + inviter.getDisplayName(),
-                        inviter.getDisplayName() + " invited you to Vybe. Accept to start messaging.",
+                        "invitation_accepted",
+                        "Connected with " + inviter.getDisplayName(),
+                        inviter.getDisplayName() + " invited you to Vybe. You can now message and call each other.",
                         inviter.getId(),
                         "USER"
                 );
                 authEmailService.sendInvitationAccepted(inviter.getEmail(), newUser.getDisplayName());
             }
         }
+    }
+
+    private void ensureDirectConversation(User inviter, User newUser) {
+        if (conversationRepository == null || conversationMemberRepository == null) return;
+        var existingMemberships = conversationMemberRepository.findByUserId(inviter.getId());
+        for (var myMember : existingMemberships) {
+            Conversation conv = myMember.getConversation();
+            if (conv == null || conv.isGroup()) continue;
+            var otherMembers = conversationMemberRepository.findByConversationId(conv.getId());
+            boolean hasTarget = otherMembers.stream()
+                    .anyMatch(m -> m.getUser() != null && m.getUser().getId().equals(newUser.getId()));
+            if (hasTarget) return;
+        }
+        Conversation conv = new Conversation();
+        conv.setDm(true);
+        conv.setCreatedBy(inviter);
+        conv = conversationRepository.save(conv);
+
+        ConversationMember m1 = new ConversationMember();
+        m1.setConversation(conv);
+        m1.setUser(inviter);
+        m1.setRole("MEMBER");
+        conversationMemberRepository.save(m1);
+
+        ConversationMember m2 = new ConversationMember();
+        m2.setConversation(conv);
+        m2.setUser(newUser);
+        m2.setRole("MEMBER");
+        conversationMemberRepository.save(m2);
     }
 
     private String resolveConnectionStatus(UUID meId, UUID targetId) {

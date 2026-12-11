@@ -80,7 +80,8 @@ export default function HomePage() {
         type: callType === 'video' ? 'video' : 'audio',
         direction: 'outgoing',
         peerId: userId,
-        peerName: name
+        peerName: name,
+        joined: true,
       });
     } catch (e) {
       toast(e.message || 'Could not start the call', 'error');

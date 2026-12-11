@@ -76,6 +76,7 @@ public class CallController {
 
         // Ring the other members of the conversation via their chat socket.
         User caller = userOpt.get();
+        boolean peerOnline = chatWebSocketHandler.isAnyOtherMemberOnline(body.getConversationId(), caller.getId());
         chatWebSocketHandler.sendToConversation(
                 body.getConversationId(),
                 caller.getId(),
@@ -89,7 +90,9 @@ public class CallController {
                         "callType", call.getCallType()
                 ));
 
-        return ResponseEntity.ok(Map.of("success", true, "data", callToDto(call, caller.getId())));
+        Map<String, Object> dto = callToDto(call, caller.getId());
+        dto.put("peerOnline", peerOnline);
+        return ResponseEntity.ok(Map.of("success", true, "data", dto));
     }
 
     @PostMapping("/{id}/end")

@@ -21,6 +21,7 @@ import {
   Copy,
   Sparkles,
   RefreshCw,
+  MessageSquare,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useCallStore } from '../store/callStore.js';
@@ -29,6 +30,7 @@ import { useAuthStore } from '../store/authStore.js';
 import { useUiStore } from '../store/uiStore.js';
 import { callService } from '../services/call.service.js';
 import { mediaService } from '../services/media.service.js';
+import { realtime } from '../services/realtime.js';
 import Avatar from '../components/ui/Avatar.jsx';
 import Button from '../components/ui/Button.jsx';
 import CallPanel from '../components/calls/CallPanel.jsx';
@@ -248,7 +250,11 @@ export default function CallsPage() {
         direction: 'outgoing',
         peerId: conv?.id || targetConvId,
         peerName: convName(conv),
+        joined: true,
       });
+      if (call?.peerOnline) {
+        toast(`Ringing ${convName(conv)}…`, 'info');
+      }
     } catch (e) {
       toast(e.message || 'Could not start the call', 'error');
     } finally {
@@ -332,6 +338,20 @@ export default function CallsPage() {
       toast(e.message || 'Could not update meeting', 'error');
     } finally {
       setEditBusy(false);
+    }
+  };
+
+  const sendLinkInChat = async (m) => {
+    const convId = m?.conversationId || selectedConv;
+    const link = meetingLink(m);
+    if (!convId || !link) return;
+    try {
+      await realtime.sendMessage(convId, `Join our Vybe call "${m.title}": ${link}`, {});
+      useConversationStore.getState().setActive(convId);
+      toast('Invite link sent in chat', 'success');
+      navigate('/');
+    } catch (e) {
+      toast(e?.message || 'Could not send invite link in chat', 'error');
     }
   };
 
@@ -972,6 +992,15 @@ export default function CallsPage() {
                         >
                           <Share2 size={12} /> Share
                         </Button>
+                        {(instantMeeting.conversationId || selectedConv) && (
+                          <Button
+                            variant="secondary"
+                            onClick={() => sendLinkInChat(instantMeeting)}
+                            className="h-8 px-3 text-xs"
+                          >
+                            <MessageSquare size={12} /> Send in Chat
+                          </Button>
+                        )}
                         <Button
                           onClick={() => joinMeeting(instantMeeting)}
                           className="ml-auto h-8 px-3 text-xs"
