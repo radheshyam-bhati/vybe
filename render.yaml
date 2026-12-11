@@ -104,6 +104,14 @@ services:
         sync: false
       - key: LIVEKIT_API_SECRET
         sync: false
+      # Speech-to-Text via Groq Whisper (server-side proxy)
+      # Get key from https://console.groq.com — free tier: 20 RPM, 2000 req/day
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_API_URL
+        value: "https://api.groq.com/openai/v1"
+      - key: GROQ_STT_MODEL
+        value: "whisper-large-v3-turbo"
       # VAPID keys for Web Push notifications
       # Generate with: openssl rand -base64 32
       - key: VAPID_PUBLIC_KEY
