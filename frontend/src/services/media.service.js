@@ -155,10 +155,39 @@ export async function joinMeetingRoom(roomName, opts = {}) {
     throw new Error(res?.message || 'Could not join the meeting');
   }
   const { url, token } = data;
-  await joinRoom(url, token, { kind: 'meeting', publishAudio: true, publishVideo: true });
+  // Mic & camera default to OFF unless the user explicitly enabled them pre-join
+  await joinRoom(url, token, {
+    kind: 'meeting',
+    publishAudio: !!opts.publishAudio,
+    publishVideo: !!opts.publishVideo,
+    skipSignaling: false
+  });
+  return data;
 }
 
-async function joinRoom(url, token, { kind, publishAudio, publishVideo }) {
+/**
+ * Join a meeting as an unauthenticated guest (no account/login required).
+ */
+export async function joinMeetingAsGuest(joinToken, displayName, email = '', opts = {}) {
+  const res = await apiPost('/api/meetings/guest-join', {
+    joinToken,
+    displayName,
+    email: email || undefined
+  });
+  const data = res?.data || res;
+  if (!data?.token) {
+    throw new Error(res?.message || 'Could not join the meeting as guest');
+  }
+  await joinRoom(data.url, data.token, {
+    kind: 'meeting',
+    publishAudio: !!opts.publishAudio,
+    publishVideo: !!opts.publishVideo,
+    skipSignaling: true
+  });
+  return data;
+}
+
+async function joinRoom(url, token, { kind, publishAudio, publishVideo, skipSignaling = false }) {
   if (room) {
     throw new Error('Already in a call');
   }
@@ -288,6 +317,18 @@ async function joinRoom(url, token, { kind, publishAudio, publishVideo }) {
     emit('disconnected', {});
     clearRoomState();
   });
+  r.on(RoomEvent.DataReceived, (payload) => {
+    try {
+      const decoded = JSON.parse(new TextDecoder().decode(payload));
+      if (decoded?.type === 'meeting-chat' && decoded.message) {
+        emit('meeting-chat', decoded.message);
+      } else if (decoded?.type === 'meeting-ended') {
+        emit('meeting-ended', decoded);
+      }
+    } catch {
+      // ignore non-JSON data packets
+    }
+  });
 
   // Connection quality events (filter to local participant)
   r.on(RoomEvent.ConnectionQualityChanged, (quality, participant) => {
@@ -304,8 +345,10 @@ async function joinRoom(url, token, { kind, publishAudio, publishVideo }) {
   );
   activeKind = kind;
 
-  // Connect signaling WebSocket for custom events (remote control, etc.)
-  signalingService.connect();
+  // Connect signaling WebSocket for authenticated users (guests use meeting-scoped LiveKit DataChannel + REST)
+  if (!skipSignaling) {
+    signalingService.connect();
+  }
 
   if (publishAudio) {
     await r.localParticipant.setMicrophoneEnabled(true).catch((e) => {
@@ -731,9 +774,22 @@ export async function switchDevice(kind, deviceId) {
   }
 }
 
+export function publishMeetingData(payload) {
+  if (!room?.localParticipant) return false;
+  try {
+    const encoded = new TextEncoder().encode(JSON.stringify(payload));
+    room.localParticipant.publishData(encoded, { reliable: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const mediaService = {
   joinCall,
   joinMeetingRoom,
+  joinMeetingAsGuest,
+  publishMeetingData,
   leaveCall,
   isInCall,
   getRoom,

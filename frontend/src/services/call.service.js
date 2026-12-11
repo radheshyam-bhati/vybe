@@ -44,7 +44,28 @@ export const callService = {
   roomToken: (room) => apiPost('/api/meetings/room-token', { room }),
 
   // Refresh a call's media token (callId-scoped endpoint).
-  callToken: (callId) => apiPost(`/api/calls/${callId}/token`, {})
+  callToken: (callId) => apiPost(`/api/calls/${callId}/token`, {}),
+
+  // Persistent meeting chat & participant leave (supports authenticated users or guestToken)
+  listMeetingMessages: (meetingId, page = 0, size = 50, guestToken = null) =>
+    apiGet(
+      `/api/meetings/${meetingId}/messages?page=${page}&size=${size}`,
+      guestToken ? { headers: { 'X-Meeting-Guest-Token': guestToken } } : undefined
+    ),
+
+  sendMeetingMessage: (meetingId, content, guestToken = null) =>
+    apiPost(
+      `/api/meetings/${meetingId}/messages`,
+      { content },
+      guestToken ? { headers: { 'X-Meeting-Guest-Token': guestToken } } : undefined
+    ),
+
+  leaveMeeting: (meetingId, guestToken = null) =>
+    apiPost(
+      `/api/meetings/${meetingId}/leave`,
+      {},
+      guestToken ? { headers: { 'X-Meeting-Guest-Token': guestToken } } : undefined
+    )
 };
 
 export default callService;

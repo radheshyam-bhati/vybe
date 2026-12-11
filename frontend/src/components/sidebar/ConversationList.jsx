@@ -211,9 +211,16 @@ export default function ConversationList({ filter = 'all', showOnlineContacts = 
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="mb-0.5 flex items-center justify-between">
-                    <span className={`truncate text-xs ${isActive ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground'}`}>
-                      {convName(conv, me)}
+                  <div className="mb-0.5 flex items-center justify-between gap-2">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span className={`truncate text-xs ${isActive ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground'}`}>
+                        {convName(conv, me)}
+                      </span>
+                      {conv.meetingId && (
+                        <span className="shrink-0 rounded bg-accent px-1.5 py-0.5 text-[9px] font-medium text-muted-foreground">
+                          Meeting
+                        </span>
+                      )}
                     </span>
                     <span className="font-mono text-[10px] text-muted-foreground">
                       {timeLabel(conv.lastMessage?.createdAt || conv.lastMessage?.timestamp)}

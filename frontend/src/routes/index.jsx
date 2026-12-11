@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate, Outlet } from 'react-router-dom';
+import { createBrowserRouter, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useAuthStore } from '../store/authStore.js';
 import { checkAdminSession } from '../services/admin.service.js';
@@ -33,7 +33,12 @@ const lazyEl = (el) => <Suspense fallback={<PageFallback />}>{el}</Suspense>;
 
 function RequireAuth() {
   const status = useAuthStore((s) => s.status);
-  if (status !== 'authed') return <Navigate to="/login" replace />;
+  const location = useLocation();
+  if (status !== 'authed') {
+    const dest = location.pathname + location.search;
+    const target = dest && dest !== '/' ? `/login?returnTo=${encodeURIComponent(dest)}` : '/login';
+    return <Navigate to={target} replace />;
+  }
   return <Outlet />;
 }
 

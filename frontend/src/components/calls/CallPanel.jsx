@@ -14,6 +14,7 @@ import InvitePeopleModal from './InvitePeopleModal.jsx';
 import MeetingHeader from './MeetingHeader.jsx';
 import MeetingToolbar from './MeetingToolbar.jsx';
 import MeetingSidebar from './MeetingSidebar.jsx';
+import MeetingChatSidebar from './MeetingChatSidebar.jsx';
 import VideoGrid from './VideoGrid.jsx';
 import ScreenShareView from './ScreenShareView.jsx';
 
@@ -54,6 +55,8 @@ export default function CallPanel() {
     if (typeof window !== 'undefined' && window.innerWidth < 1024) return false;
     return loadUiPrefs(activeCall?.callId)?.sidebarVisible ?? true;
   });
+  const [chatVisible, setChatVisible] = useState(false);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [toolbarVisible, setToolbarVisible] = useState(
     () => loadUiPrefs(activeCall?.callId)?.toolbarVisible ?? true
   );
@@ -97,10 +100,10 @@ export default function CallPanel() {
     }
   }, [activeCall?.callId, sidebarVisible, toolbarVisible, autoHideEnabled]);
 
-  // Hydrate meeting metadata (creatorId, joinUrl)
+  // Hydrate meeting metadata (creatorId, joinUrl) — skip for guests (already provided by guest-join)
   useEffect(() => {
-    if (!activeCall || activeCall.type !== 'meeting' || !activeCall.callId) {
-      setMeetingMeta({ creatorId: null, joinUrl: null });
+    if (!activeCall || activeCall.type !== 'meeting' || !activeCall.callId || activeCall.isGuest) {
+      setMeetingMeta({ creatorId: activeCall?.creatorId || null, joinUrl: activeCall?.joinUrl || null });
       return;
     }
     if (activeCall.creatorId && activeCall.joinUrl) {
@@ -227,6 +230,11 @@ export default function CallPanel() {
       if (event === 'disconnected' || event === 'left') {
         useCallStore.getState().endCall();
       }
+      if (event === 'meeting-ended') {
+        toast('The host ended the meeting', 'info');
+        mediaService.leaveCall().catch(() => {});
+        useCallStore.getState().endCall();
+      }
     });
     return unsub;
   }, [toast]);
@@ -239,9 +247,9 @@ export default function CallPanel() {
     }
   }, [screenShares.length]);
 
-  // Remote control signaling
+  // Remote control signaling (authenticated users only; guests cannot initiate remote control)
   useEffect(() => {
-    if (!connected) return;
+    if (!connected || activeCall?.isGuest) return;
     const room = mediaService.getRoom();
     const signaling = mediaService.getSignaling?.() || window.vybeSignaling;
     if (!room || !signaling) return;
@@ -359,6 +367,8 @@ export default function CallPanel() {
     try {
       if (!isMeeting && activeCall.callId) {
         callService.end(activeCall.callId).catch(() => { });
+      } else if (isMeeting && activeCall.callId) {
+        callService.leaveMeeting(activeCall.callId, activeCall.guestToken).catch(() => { });
       }
       await mediaService.leaveCall();
     } finally {
@@ -369,6 +379,7 @@ export default function CallPanel() {
   const endMeetingForAll = async () => {
     setConfirmEndAll(false);
     try {
+      mediaService.publishMeetingData({ type: 'meeting-ended' });
       if (isMeeting && activeCall.callId) {
         await callService.updateMeetingStatus(activeCall.callId, 'ENDED').catch(() => { });
       }
@@ -553,6 +564,8 @@ export default function CallPanel() {
             videoOff={videoOff}
             screenShare={screenShare}
             sidebarVisible={sidebarVisible}
+            chatVisible={chatVisible}
+            unreadChatCount={unreadChatCount}
             totalParticipants={totalParticipants}
             isMeeting={isMeeting}
             isHost={isHost}
@@ -562,7 +575,18 @@ export default function CallPanel() {
             onToggleVideo={() => mediaService.toggleVideo()}
             onToggleScreenShare={() => mediaService.toggleScreenShare()}
             onOpenInvite={() => setShowInviteModal(true)}
-            onToggleSidebar={() => setSidebarVisible((v) => !v)}
+            onToggleSidebar={() => {
+              setSidebarVisible((v) => {
+                if (!v) setChatVisible(false);
+                return !v;
+              });
+            }}
+            onToggleChat={() => {
+              setChatVisible((v) => {
+                if (!v) setSidebarVisible(false);
+                return !v;
+              });
+            }}
             onToggleMoreMenu={() => setShowMoreMenu((v) => !v)}
             onOpenDevices={() => {
               setShowMoreMenu(false);
@@ -601,6 +625,16 @@ export default function CallPanel() {
           onRequestControl={requestControl}
           onEndControl={endControlSession}
         />
+
+        {isMeeting && (
+          <MeetingChatSidebar
+            visible={chatVisible}
+            meetingId={activeCall.callId}
+            guestToken={activeCall.guestToken || null}
+            onClose={() => setChatVisible(false)}
+            onUnreadChange={setUnreadChatCount}
+          />
+        )}
       </div>
 
       <DeviceSettingsDrawer open={showDevices} onClose={() => setShowDevices(false)} />

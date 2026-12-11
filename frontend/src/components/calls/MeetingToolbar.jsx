@@ -16,6 +16,7 @@ import {
   PhoneOff,
   ChevronDown,
   ChevronUp,
+  MessageSquare,
 } from 'lucide-react';
 
 export default function MeetingToolbar({
@@ -25,6 +26,8 @@ export default function MeetingToolbar({
   videoOff,
   screenShare,
   sidebarVisible,
+  chatVisible,
+  unreadChatCount = 0,
   totalParticipants,
   isMeeting,
   isHost,
@@ -35,6 +38,7 @@ export default function MeetingToolbar({
   onToggleScreenShare,
   onOpenInvite,
   onToggleSidebar,
+  onToggleChat,
   onToggleMoreMenu,
   onOpenDevices,
   onOpenShareOptions,
@@ -97,6 +101,26 @@ export default function MeetingToolbar({
             <UserPlus size={18} />
             <span className="hidden lg:inline">Invite</span>
           </button>
+
+          {isMeeting && (
+            <button
+              onClick={onToggleChat}
+              className={`relative inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-all active:scale-95 ${
+                chatVisible
+                  ? 'bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-primary-foreground dark:hover:bg-zinc-200'
+                  : 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:bg-[#181818] dark:text-white dark:hover:bg-accent'
+              }`}
+              title={chatVisible ? 'Hide meeting chat' : 'Open meeting chat'}
+            >
+              <MessageSquare size={18} />
+              <span className="hidden lg:inline">Chat</span>
+              {unreadChatCount > 0 && !chatVisible && (
+                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-white">
+                  {unreadChatCount > 99 ? '99+' : unreadChatCount}
+                </span>
+              )}
+            </button>
+          )}
 
           <button
             onClick={onToggleSidebar}
