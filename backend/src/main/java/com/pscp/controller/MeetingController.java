@@ -23,12 +23,15 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 
 @RestController
 @RequestMapping("/api/meetings")
 public class MeetingController {
+
+    private static final Duration UNUSED_INSTANT_LINK_TTL = Duration.ofMinutes(15);
 
     private final MeetingRepository meetingRepository;
     private final ConversationMemberRepository memberRepository;
@@ -100,6 +103,12 @@ public class MeetingController {
             return ResponseEntity.status(403).body(Map.of("success", false, "message", "Meeting not found."));
         }
         Meeting meeting = meetingOpt.get();
+        if (expireIfUnused(meeting)) {
+            return ResponseEntity.status(410).body(Map.of("success", false, "message", "This meeting invite link has expired because no one joined within 15 minutes."));
+        }
+        if ("ENDED".equals(meeting.getStatus()) || "CANCELLED".equals(meeting.getStatus())) {
+            return ResponseEntity.status(410).body(Map.of("success", false, "message", "This meeting has ended."));
+        }
         boolean isCreator = meeting.getCreatorId().equals(user.getId());
         boolean isMember = meeting.getConversationId() != null
                 && memberRepository.findByConversationIdAndUserId(meeting.getConversationId(), user.getId()).isPresent();
@@ -118,6 +127,11 @@ public class MeetingController {
                 room, user.getId().toString(), user.getDisplayName(), 3600, true, true, true);
         if (token == null) {
             return ResponseEntity.status(500).body(Map.of("success", false, "message", "Failed to mint media token."));
+        }
+
+        if (meeting.getExpiresAt() != null) {
+            meeting.setExpiresAt(null);
+            meetingRepository.save(meeting);
         }
 
         if (participantRepository != null) {
@@ -167,6 +181,9 @@ public class MeetingController {
             return ResponseEntity.status(404).body(Map.of("success", false, "message", "Meeting link is invalid or has expired."));
         }
         Meeting meeting = opt.get();
+        if (expireIfUnused(meeting)) {
+            return ResponseEntity.status(410).body(Map.of("success", false, "message", "This meeting invite link has expired because no one joined within 15 minutes."));
+        }
         if ("ENDED".equals(meeting.getStatus()) || "CANCELLED".equals(meeting.getStatus())) {
             return ResponseEntity.status(410).body(Map.of("success", false, "message", "This meeting has ended."));
         }
@@ -182,6 +199,11 @@ public class MeetingController {
         String lkToken = mediaTokenService.mintToken(room, guestId, cleanName, 3600, true, true, true);
         if (lkToken == null) {
             return ResponseEntity.status(500).body(Map.of("success", false, "message", "Failed to mint media token."));
+        }
+
+        if (meeting.getExpiresAt() != null) {
+            meeting.setExpiresAt(null);
+            meetingRepository.save(meeting);
         }
 
         if (participantRepository != null) {
@@ -228,6 +250,7 @@ public class MeetingController {
         User user = userOpt.get();
         String joinToken = UUID.randomUUID().toString().replace("-", "");
 
+        boolean instant = Boolean.TRUE.equals(body.getInstant());
         Meeting meeting = new Meeting();
         meeting.setCreatorId(user.getId());
         meeting.setTitle(body.getTitle());
@@ -235,6 +258,10 @@ public class MeetingController {
         meeting.setJoinUrl("/meeting/" + joinToken);
         meeting.setStatus("SCHEDULED");
         meeting.setConversationId(body.getConversationId());
+        meeting.setInstant(instant);
+        if (instant) {
+            meeting.setExpiresAt(Instant.now().plus(UNUSED_INSTANT_LINK_TTL));
+        }
 
         meeting = meetingRepository.save(meeting);
 
@@ -264,6 +291,7 @@ public class MeetingController {
         }
 
         List<Meeting> meetings = new ArrayList<>(meetingRepository.findByUserId(userOpt.get().getId()));
+        meetings.forEach(this::expireIfUnused);
         meetings.sort((a, b) -> {
             if (a.getStartTime() == null && b.getStartTime() == null) return 0;
             if (a.getStartTime() == null) return 1;
@@ -289,6 +317,9 @@ public class MeetingController {
         }
 
         Meeting meeting = opt.get();
+        if (expireIfUnused(meeting)) {
+            return ResponseEntity.status(410).body(Map.of("success", false, "message", "This meeting invite link has expired because no one joined within 15 minutes."));
+        }
         if ("ENDED".equals(meeting.getStatus()) || "CANCELLED".equals(meeting.getStatus())) {
             return ResponseEntity.status(410).body(Map.of("success", false, "message", "This meeting has ended."));
         }
@@ -343,6 +374,9 @@ public class MeetingController {
                 && memberRepository.findByConversationIdAndUserId(meeting.getConversationId(), user.getId()).isPresent();
         if (!isCreator && !isMember) {
             return ResponseEntity.status(403).body(Map.of("success", false, "message", "Not part of this meeting."));
+        }
+        if (expireIfUnused(meeting)) {
+            return ResponseEntity.status(410).body(Map.of("success", false, "message", "This meeting invite link has expired because no one joined within 15 minutes."));
         }
         if ("ENDED".equals(meeting.getStatus()) || "CANCELLED".equals(meeting.getStatus())) {
             return ResponseEntity.status(410).body(Map.of("success", false, "message", "This meeting has ended."));
@@ -416,6 +450,9 @@ public class MeetingController {
         }
 
         meeting.setJoinUrl("/meeting/" + UUID.randomUUID().toString().replace("-", ""));
+        if (meeting.isInstant()) {
+            meeting.setExpiresAt(Instant.now().plus(UNUSED_INSTANT_LINK_TTL));
+        }
         meeting = meetingRepository.save(meeting);
         return ResponseEntity.ok(Map.of("success", true, "data", toDto(meeting)));
     }
@@ -652,6 +689,19 @@ public class MeetingController {
         return m;
     }
 
+    private boolean expireIfUnused(Meeting meeting) {
+        if ("ENDED".equals(meeting.getStatus()) || "CANCELLED".equals(meeting.getStatus())) {
+            return false;
+        }
+        if (meeting.getExpiresAt() != null && Instant.now().isAfter(meeting.getExpiresAt())) {
+            meeting.setStatus("ENDED");
+            meeting.setEndTime(meeting.getExpiresAt());
+            meetingRepository.save(meeting);
+            return true;
+        }
+        return false;
+    }
+
     private MeetingDto toDto(Meeting meeting) {
         MeetingDto dto = new MeetingDto();
         dto.setId(meeting.getId());
@@ -662,6 +712,8 @@ public class MeetingController {
         dto.setJoinUrl(meeting.getJoinUrl());
         dto.setStatus(meeting.getStatus());
         dto.setConversationId(meeting.getConversationId());
+        dto.setInstant(meeting.isInstant());
+        dto.setExpiresAt(meeting.getExpiresAt());
         dto.setCreatedAt(meeting.getCreatedAt());
         return dto;
     }

@@ -13,6 +13,8 @@ public class MeetingDto {
     private String joinUrl;
     private String status;
     private UUID conversationId;
+    private boolean instant;
+    private Instant expiresAt;
     private Instant createdAt;
 
     public MeetingDto() {}
@@ -33,6 +35,10 @@ public class MeetingDto {
     public void setStatus(String status) { this.status = status; }
     public UUID getConversationId() { return conversationId; }
     public void setConversationId(UUID conversationId) { this.conversationId = conversationId; }
+    public boolean isInstant() { return instant; }
+    public void setInstant(boolean instant) { this.instant = instant; }
+    public Instant getExpiresAt() { return expiresAt; }
+    public void setExpiresAt(Instant expiresAt) { this.expiresAt = expiresAt; }
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
 }

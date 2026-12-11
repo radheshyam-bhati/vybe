@@ -99,7 +99,8 @@ public class CallController {
             return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
         }
 
-        var opt = callSessionRepository.findById(id);
+        var opt = callSessionRepository.findWithDetailsById(id)
+                .or(() -> callSessionRepository.findById(id));
         if (opt.isEmpty()) {
             return ResponseEntity.status(404).body(Map.of("success", false, "message", "Call not found."));
         }
@@ -131,7 +132,8 @@ public class CallController {
             return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
         }
 
-        var opt = callSessionRepository.findById(id);
+        var opt = callSessionRepository.findWithDetailsById(id)
+                .or(() -> callSessionRepository.findById(id));
         if (opt.isEmpty() || opt.get().getEndedAt() != null) {
             return ResponseEntity.status(404).body(Map.of("success", false, "message", "Call not found or has ended."));
         }
@@ -156,7 +158,8 @@ public class CallController {
             return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
         }
 
-        var opt = callSessionRepository.findById(id);
+        var opt = callSessionRepository.findWithDetailsById(id)
+                .or(() -> callSessionRepository.findById(id));
         if (opt.isEmpty() || opt.get().getEndedAt() != null) {
             return ResponseEntity.status(404).body(Map.of("success", false, "message", "Call not found or has ended."));
         }
@@ -221,7 +224,15 @@ public class CallController {
         } else {
             calls = callSessionRepository.findByUserConversations(userId);
         }
-        calls.sort((a, b) -> b.getStartedAt().compareTo(a.getStartedAt()));
+        calls = new java.util.ArrayList<>(calls);
+        calls.sort((a, b) -> {
+            Instant sa = a.getStartedAt();
+            Instant sb = b.getStartedAt();
+            if (sa == null && sb == null) return 0;
+            if (sa == null) return 1;
+            if (sb == null) return -1;
+            return sb.compareTo(sa);
+        });
 
         var list = calls.stream().map(c -> callToDto(c, userId)).toList();
         return ResponseEntity.ok(Map.of("success", true, "data", list));
@@ -234,13 +245,13 @@ public class CallController {
                 && (call.getDurationSeconds() == null || call.getDurationSeconds() == 0);
         Map<String, Object> dto = new java.util.LinkedHashMap<>();
         dto.put("id", call.getId().toString());
-        dto.put("conversationId", call.getConversation().getId().toString());
-        dto.put("callerId", call.getCaller().getId().toString());
-        dto.put("callerName", call.getCaller().getDisplayName());
+        dto.put("conversationId", call.getConversation() != null ? call.getConversation().getId().toString() : null);
+        dto.put("callerId", call.getCaller() != null ? call.getCaller().getId().toString() : null);
+        dto.put("callerName", call.getCaller() != null ? call.getCaller().getDisplayName() : null);
         dto.put("callType", call.getCallType());
         dto.put("direction", isOutgoing ? "outgoing" : "incoming");
         dto.put("missed", isMissed);
-        dto.put("startedAt", call.getStartedAt().toString());
+        dto.put("startedAt", call.getStartedAt() != null ? call.getStartedAt().toString() : null);
         dto.put("endedAt", call.getEndedAt() != null ? call.getEndedAt().toString() : null);
         dto.put("durationSeconds", call.getDurationSeconds());
         return dto;

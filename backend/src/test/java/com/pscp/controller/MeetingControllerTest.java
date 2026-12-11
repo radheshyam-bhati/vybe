@@ -310,4 +310,79 @@ class MeetingControllerTest {
                 .andExpect(jsonPath("$.data.isGuest").value(true))
                 .andExpect(jsonPath("$.data.content").value("Hello from guest!"));
     }
+
+    @Test
+    void createMeeting_instantFlag_sets15MinuteExpiry() throws Exception {
+        given(sessionExtractor.extractUser(any())).willReturn(Optional.of(user(creatorId)));
+        given(meetingRepository.save(any())).willAnswer(inv -> {
+            Meeting m = inv.getArgument(0);
+            m.setId(meetingId);
+            return m;
+        });
+
+        mockMvc.perform(post("/api/meetings")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\": \"Instant Call\", \"startTime\": \"" + Instant.now() + "\", \"instant\": true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.instant").value(true))
+                .andExpect(jsonPath("$.data.expiresAt").isNotEmpty());
+    }
+
+    @Test
+    void createMeeting_scheduled_hasNo15MinuteExpiry() throws Exception {
+        given(sessionExtractor.extractUser(any())).willReturn(Optional.of(user(creatorId)));
+        given(meetingRepository.save(any())).willAnswer(inv -> {
+            Meeting m = inv.getArgument(0);
+            m.setId(meetingId);
+            return m;
+        });
+
+        mockMvc.perform(post("/api/meetings")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\": \"Team Sync\", \"startTime\": \"" + Instant.now().plusSeconds(3600) + "\", \"instant\": false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.instant").value(false))
+                .andExpect(jsonPath("$.data.expiresAt").doesNotExist());
+    }
+
+    @Test
+    void resolveJoinLink_expiredUnusedInstantMeeting_returns410() throws Exception {
+        Meeting m = meeting();
+        m.setInstant(true);
+        m.setJoinUrl("/meeting/expired-instant");
+        m.setExpiresAt(Instant.now().minusSeconds(60));
+        given(meetingRepository.findByJoinUrl("/meeting/expired-instant")).willReturn(Optional.of(m));
+        given(meetingRepository.save(any())).willAnswer(inv -> inv.getArgument(0));
+
+        mockMvc.perform(get("/api/meetings/join/expired-instant"))
+                .andExpect(status().isGone())
+                .andExpect(jsonPath("$.success").value(false));
+    }
+
+    @Test
+    void guestJoin_unusedInstantMeeting_clearsExpiryOnFirstParticipant() throws Exception {
+        Meeting m = meeting();
+        m.setInstant(true);
+        m.setJoinUrl("/meeting/active-instant");
+        m.setExpiresAt(Instant.now().plusSeconds(600));
+        given(meetingRepository.findByJoinUrl("/meeting/active-instant")).willReturn(Optional.of(m));
+        given(meetingRepository.save(any())).willAnswer(inv -> inv.getArgument(0));
+        given(mediaTokenService.isConfigured()).willReturn(true);
+        given(mediaTokenService.getUrl()).willReturn("wss://media.example.com");
+        given(mediaTokenService.mintToken(any(), any(), any(), anyLong(), anyBoolean(), anyBoolean(), anyBoolean()))
+                .willReturn("lk-guest-jwt");
+        given(guestTokenService.issueToken(any(), any(), any())).willReturn("signed-guest-token");
+
+        mockMvc.perform(post("/api/meetings/guest-join")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"joinToken\": \"active-instant\", \"displayName\": \"Guest Bob\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.meeting.expiresAt").doesNotExist());
+    }
 }

@@ -13,8 +13,8 @@ export const callService = {
   history: (conversationId) =>
     apiGet(conversationId ? `/api/calls/history?conversationId=${conversationId}` : '/api/calls/history'),
 
-  createMeeting: (title, startTime, conversationId) =>
-    apiPost('/api/meetings', { title, startTime, conversationId }),
+  createMeeting: (title, startTime, conversationId, instant = false) =>
+    apiPost('/api/meetings', { title, startTime, conversationId, instant }),
 
   updateMeeting: (meetingId, { title, startTime }) =>
     apiPatch(`/api/meetings/${meetingId}`, { title, startTime }),

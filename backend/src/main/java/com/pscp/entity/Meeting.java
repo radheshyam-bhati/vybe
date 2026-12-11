@@ -39,6 +39,12 @@ public class Meeting {
     @Column(name = "admission_required", nullable = false)
     private boolean admissionRequired = false;
 
+    @Column(name = "is_instant", nullable = false)
+    private boolean isInstant = false;
+
+    @Column(name = "expires_at")
+    private Instant expiresAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -67,5 +73,9 @@ public class Meeting {
     public void setMaxParticipants(int maxParticipants) { this.maxParticipants = maxParticipants; }
     public boolean isAdmissionRequired() { return admissionRequired; }
     public void setAdmissionRequired(boolean admissionRequired) { this.admissionRequired = admissionRequired; }
+    public boolean isInstant() { return isInstant; }
+    public void setInstant(boolean instant) { isInstant = instant; }
+    public Instant getExpiresAt() { return expiresAt; }
+    public void setExpiresAt(Instant expiresAt) { this.expiresAt = expiresAt; }
     public Instant getCreatedAt() { return createdAt; }
 }

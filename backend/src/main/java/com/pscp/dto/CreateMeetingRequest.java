@@ -8,6 +8,7 @@ public class CreateMeetingRequest {
     private String title;
     private Instant startTime;
     private UUID conversationId;
+    private Boolean instant;
 
     public CreateMeetingRequest() {}
 
@@ -17,4 +18,6 @@ public class CreateMeetingRequest {
     public void setStartTime(Instant startTime) { this.startTime = startTime; }
     public UUID getConversationId() { return conversationId; }
     public void setConversationId(UUID conversationId) { this.conversationId = conversationId; }
+    public Boolean getInstant() { return instant; }
+    public void setInstant(Boolean instant) { this.instant = instant; }
 }

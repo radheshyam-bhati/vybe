@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Phone,
   Video,
@@ -20,6 +20,7 @@ import {
   ArrowRight,
   Copy,
   Sparkles,
+  RefreshCw,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useCallStore } from '../store/callStore.js';
@@ -56,6 +57,24 @@ function toLocalInputValue(ts) {
   if (!d) return '';
   const pad = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function defaultScheduleSlot(offsetMinutes = 60) {
+  const d = new Date(Date.now() + offsetMinutes * 60_000);
+  const mins = Math.ceil(d.getMinutes() / 15) * 15;
+  d.setMinutes(mins, 0, 0);
+  const pad = (n) => String(n).padStart(2, '0');
+  return {
+    date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
+    time: `${pad(d.getHours())}:${pad(d.getMinutes())}`,
+  };
+}
+
+function fmtExpiryRemaining(expiresAt) {
+  const d = parseDate(expiresAt);
+  if (!d) return null;
+  const mins = Math.max(0, Math.ceil((d.getTime() - Date.now()) / 60_000));
+  return mins <= 1 ? '< 1m left if unused' : `${mins}m left if unused`;
 }
 
 function fmtDuration(sec) {
@@ -122,7 +141,8 @@ export default function CallsPage() {
 
   // Meeting creation & editing
   const [meetingTitle, setMeetingTitle] = useState('');
-  const [meetingTime, setMeetingTime] = useState('');
+  const [meetingDate, setMeetingDate] = useState(() => defaultScheduleSlot(60).date);
+  const [meetingClock, setMeetingClock] = useState(() => defaultScheduleSlot(60).time);
   const [meetingConv, setMeetingConv] = useState('');
   const [creatingMeeting, setCreatingMeeting] = useState(false);
   const [meetingQuery, setMeetingQuery] = useState('');
@@ -151,10 +171,21 @@ export default function CallsPage() {
     }
   };
 
+  const wasInCallRef = useRef(false);
+
   useEffect(() => {
     loadConversations();
     loadAll();
   }, [loadConversations]);
+
+  useEffect(() => {
+    if (activeCall) {
+      wasInCallRef.current = true;
+    } else if (wasInCallRef.current) {
+      wasInCallRef.current = false;
+      loadAll();
+    }
+  }, [activeCall]);
 
   const convName = (conv) => {
     if (!conv) return 'Conversation';
@@ -231,15 +262,16 @@ export default function CallsPage() {
       const created = await callService.createMeeting(
         `Instant Call (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`,
         new Date().toISOString(),
-        selectedConv || null
+        selectedConv || null,
+        true
       );
       setInstantMeeting(created);
       const link = created?.joinUrl ? `${window.location.origin}${created.joinUrl}` : null;
       if (link && navigator.clipboard) {
         await navigator.clipboard.writeText(link).catch(() => {});
-        toast('Call link created and copied to clipboard', 'success');
+        toast('Call link copied — expires in 15 min if no one joins', 'success');
       } else {
-        toast('Call link created', 'success');
+        toast('Call link created — expires in 15 min if no one joins', 'success');
       }
       loadAll();
     } catch (e) {
@@ -255,13 +287,23 @@ export default function CallsPage() {
       toast('Give the meeting a title', 'error');
       return;
     }
+    if (!meetingDate || !meetingClock) {
+      toast('Select both a date and time for the meeting', 'error');
+      return;
+    }
+    const parsed = new Date(`${meetingDate}T${meetingClock}`);
+    if (Number.isNaN(parsed.getTime())) {
+      toast('Invalid date or time selected', 'error');
+      return;
+    }
     setCreatingMeeting(true);
-    const startTime = meetingTime ? new Date(meetingTime).toISOString() : new Date().toISOString();
     try {
-      await callService.createMeeting(meetingTitle.trim(), startTime, meetingConv || null);
+      await callService.createMeeting(meetingTitle.trim(), parsed.toISOString(), meetingConv || null, false);
       toast('Meeting scheduled — share the link to invite people', 'success');
       setMeetingTitle('');
-      setMeetingTime('');
+      const nextSlot = defaultScheduleSlot(60);
+      setMeetingDate(nextSlot.date);
+      setMeetingClock(nextSlot.time);
       setMeetingConv('');
       loadAll();
     } catch (e) {
@@ -483,6 +525,11 @@ export default function CallsPage() {
                       )}
                       {m.status}
                     </span>
+                    {m.instant && m.expiresAt && !isClosed && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-500">
+                        {fmtExpiryRemaining(m.expiresAt)}
+                      </span>
+                    )}
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                     <span className="inline-flex items-center gap-1">
@@ -991,7 +1038,18 @@ export default function CallsPage() {
                         Incoming, outgoing, and missed call activity.
                       </p>
                     </div>
-                    <div className="flex flex-wrap gap-1 rounded-xl border border-border bg-secondary p-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={loadAll}
+                        disabled={loading}
+                        title="Refresh recent calls"
+                        aria-label="Refresh recent calls"
+                        className="flex h-8 w-8 items-center justify-center rounded-xl border border-border bg-secondary text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
+                      >
+                        <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+                      </button>
+                      <div className="flex flex-wrap gap-1 rounded-xl border border-border bg-secondary p-1">
                       {[
                         { id: 'all', label: 'All' },
                         { id: 'voice', label: 'Voice' },
@@ -1010,6 +1068,7 @@ export default function CallsPage() {
                           {f.label}
                         </button>
                       ))}
+                      </div>
                     </div>
                   </div>
 
@@ -1163,15 +1222,60 @@ export default function CallsPage() {
                     </div>
 
                     <div>
-                      <label className="mb-1.5 block text-xs font-semibold text-foreground">
-                        Date & time
-                      </label>
-                      <input
-                        type="datetime-local"
-                        value={meetingTime}
-                        onChange={(e) => setMeetingTime(e.target.value)}
-                        className={`${inputCls} [color-scheme:light_dark]`}
-                      />
+                      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                        <label className="text-xs font-semibold text-foreground">
+                          Date & time
+                        </label>
+                        <div className="flex flex-wrap gap-1">
+                          {[
+                            { label: 'In 30m', fn: () => defaultScheduleSlot(30) },
+                            { label: 'In 1h', fn: () => defaultScheduleSlot(60) },
+                            {
+                              label: 'Tomorrow 10:00',
+                              fn: () => {
+                                const t = new Date();
+                                t.setDate(t.getDate() + 1);
+                                const pad = (n) => String(n).padStart(2, '0');
+                                return {
+                                  date: `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`,
+                                  time: '10:00',
+                                };
+                              },
+                            },
+                          ].map((preset) => (
+                            <button
+                              key={preset.label}
+                              type="button"
+                              onClick={() => {
+                                const slot = preset.fn();
+                                setMeetingDate(slot.date);
+                                setMeetingClock(slot.time);
+                              }}
+                              className="rounded-lg border border-border bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                            >
+                              {preset.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        <input
+                          type="date"
+                          value={meetingDate}
+                          onChange={(e) => setMeetingDate(e.target.value)}
+                          required
+                          aria-label="Meeting date"
+                          className={`${inputCls} [color-scheme:light_dark]`}
+                        />
+                        <input
+                          type="time"
+                          value={meetingClock}
+                          onChange={(e) => setMeetingClock(e.target.value)}
+                          required
+                          aria-label="Meeting time"
+                          className={`${inputCls} [color-scheme:light_dark]`}
+                        />
+                      </div>
                     </div>
 
                     <div>
