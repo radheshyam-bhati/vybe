@@ -1,6 +1,30 @@
 # Vybe — Private Secure Communication Platform
 
-A full-stack secure communication platform featuring **email/password, Google OAuth, Passkeys (WebAuthn), and MFA authentication**, **Find & Invite People by email**, **end-to-end encrypted messaging (X3DH + Double Ratchet)**, **group chat**, **LiveKit Cloud 4K adaptive voice/video calls**, **scheduled meetings with shareable links**, **screen sharing**, **remote control**, and **moderation**.
+A full-stack secure communication platform featuring **email/password, Google OAuth, Passkeys (WebAuthn), and MFA authentication**, **Find & Invite People (email + copy-and-paste direct chat links)**, **end-to-end encrypted messaging (X3DH + Double Ratchet)**, **group chat**, **2G/3G-to-4K adaptive voice/video calls (LiveKit SFU + automatic P2P WebRTC fallback)**, **scheduled meetings & 15-minute expiring instant links**, **screen sharing with audio**, **consent-based remote control**, **native macOS Desktop App (`.dmg`)**, and **moderation**.
+
+## Mac Desktop App (`.dmg`) — Download & Install
+
+- **Direct Download (macOS Apple Silicon `arm64`):**
+  [Download Vybe-1.0.0-arm64.dmg](https://github.com/radheshyambhati/vybe/releases/download/v1.0.0/Vybe-1.0.0-arm64.dmg) ([All Releases](https://github.com/radheshyambhati/vybe/releases/tag/v1.0.0))
+
+### Installation Steps (macOS)
+1. Download `Vybe-1.0.0-arm64.dmg` and open it.
+2. Drag **Vybe** into your **Applications** folder.
+3. Because this release is currently unsigned (no Apple Developer ID notarization), clear the browser quarantine flag once in **Terminal** before opening:
+   ```bash
+   xattr -cr /Applications/Vybe.app && open /Applications/Vybe.app
+   ```
+4. Grant **Camera**, **Microphone**, and **Screen Recording** permissions when prompted (and **Accessibility** in *System Settings → Privacy & Security → Accessibility* if you host remote-control sessions).
+
+### Build `.dmg` Locally from Source
+```bash
+cd desktop
+npm install
+npm run build:mac
+# Output: desktop/dist/Vybe-1.0.0-arm64.dmg
+```
+
+> **Note:** The desktop app loads `https://calling-system.cv` directly, so UI, chat, and calling updates deployed to Render appear automatically without re-downloading a new `.dmg` unless native Electron code (`desktop/`) changes.
 
 ## Quick Start
 
@@ -85,7 +109,8 @@ Environment variables can be set via `.env.local` / `.env.production` or exporte
 | **Styling** | Tailwind CSS 4 (Vite plugin) | Responsive Dark, Light, and System themes with CSS design tokens |
 | **State** | Zustand | Global stores (auth, conversations, calls, notifications, theme) |
 | **Real-time** | WebSocket API | Messaging, typing, presence, signaling |
-| **Media** | LiveKit Cloud + WebRTC | Adaptive voice, up-to-4K video, screen share via backend-minted tokens |
+| **Media** | LiveKit Cloud + WebRTC P2P/Mesh Fallback | Adaptive 2G/3G-to-4K video (`180p`–`2160p`), Opus speech (`dtx`/`red`), screen share with audio, automatic `/ws/signaling` + STUN/TURN fallback |
+| **Desktop** | Electron (macOS `.dmg`) | Native Dock bounce, background WebSockets, autoplay ringtone, `desktopCapturer`, global kill-switch (`Cmd/Ctrl+Shift+Esc`) |
 | **Crypto** | Web Crypto API | E2EE (ECDH P-256 + AES-256-GCM, prekey bundle, Double Ratchet) |
 | **Backend** | Java 21 + Spring Boot 3.2 | REST API + WebSocket server |
 | **Auth** | Spring Security + BCrypt | Email/password auth, email verification, session cookies |
@@ -106,7 +131,7 @@ Environment variables can be set via `.env.local` / `.env.production` or exporte
 | **Email Verification** | Token-based verification with expiry, resend capability |
 | **Password Reset** | Token-based forgot/reset password flow |
 | **Login & Identity** | Email/username login, Google OAuth, WebAuthn Passkeys, TOTP MFA & backup codes, animated VYBE workflow login showcase |
-| **Email Invitations** | Invite unregistered users via email (`/api/invitations`), single-use 7-day tokens, auto-connect & notifications on signup |
+| **Direct & Email Invitations** | Copy-and-paste `/chat-invite/:token` links + email invitations (`/api/invitations`), auto-connects contacts & opens DM immediately |
 | **Friend Requests** | Send, accept, decline, cancel friend requests with persistent in-app notifications |
 | **Friendships** | List friends, unfriend, block/unblock users |
 | **Blocking** | Block/unblock users, block lists, blocked users cannot send requests or messages |
@@ -118,9 +143,9 @@ Environment variables can be set via `.env.local` / `.env.production` or exporte
 | **Group Key Management** | Sender wraps message key for each group member using their identity key |
 | **Browser Notifications** | Toast notifications, native Notification API, notification center with bell badge, sound alerts, background tab detection |
 | **Voice & Video Calls** | LiveKit Cloud adaptive audio/video up to 4K, call history (incoming/outgoing/missed), 1-click callback, network quality MOS indicator |
-| **Meetings & Invite Links** | Schedule/edit/cancel meetings, instant call links, manual Join via Invite Link/Code, email invitations, clickable meeting cards in chat |
-| **Screen Sharing** | Share screen, window, browser tab, or custom region (desktop HTTPS browsers); clear capability guard on unsupported devices |
-| **Remote Control** | Permission-based remote desk control request/accept/deny modal with mode selection and active session banner |
+| **Meetings & Invite Links** | Scheduled meetings with Date & Time picker, instant call links (expire after 15m if unused or when empty), guest join without login, persistent meeting chat, email invitations |
+| **Screen Sharing** | Share screen, window, browser tab, or custom region with system/tab audio (`screen_share` + `screen_share_audio`) |
+| **Remote Control** | Server-authoritative consent-based remote control: 30s auto-deny, 3/min rate limit, 60s signed capability tokens, per-session HMAC-SHA256 event validator, hash-chained audit log, global `Ctrl/Cmd+Shift+Esc` kill switch |
 | **File Sharing** | Upload (multipart), download, image thumbnails, file type icons, lightbox preview, progress bars, conversation files panel, pre-upload preview dialog |
 | **End-to-End Encryption** | ECDH P-256 key exchange, prekey bundles (identity key + signed prekey + one-time prekeys), Double Ratchet per-conversation, AES-256-GCM message encryption, per-file wrapped key encryption |
 | **Key Management** | Upload identity key, signed prekey, one-time prekeys; fetch user's prekey bundle; replenish one-time prekeys |
@@ -142,13 +167,13 @@ Environment variables can be set via `.env.local` / `.env.production` or exporte
 
 ### Automated Tests
 
-- **Backend**: 368 tests across integration, service, security, and validation layers — run via `cd backend && mvn test` (or `mvn -B verify`).
-- **Frontend**: 3 E2EE Double Ratchet roundtrip tests — run via `cd frontend && npm test`.
+- **Backend**: 386 tests across integration, service, remote-control security, and validation layers — run via `cd backend && mvn test` (or `mvn -B verify`).
+- **Frontend**: 14 tests (layout engine, 2G/3G-to-4K network adaptation, E2EE Double Ratchet, remote-control HMAC/anti-replay validator) — run via `cd frontend && npm test`.
 
 ### 🔜 Future
 
 - Multi-device sync with X3DH key agreement
-- Desktop & mobile apps
+- Windows (`.exe`) & Android (`.apk`) native builds
 - Push notifications via Service Worker
 - E2EE encrypted cloud backup
 - Voice notes
@@ -166,8 +191,9 @@ All routes are defined in `frontend/src/routes/index.jsx` (react-router 7).
 | `/login`, `/signup`, `/forgot-password`, `/reset-password`, `/verify-email` | `pages/auth/*` | Authentication flow (guest-only layout) |
 | `/` | `pages/home/HomePage.jsx` | Main workspace: friends, conversations, messaging, calls |
 | `/calls` | `pages/CallsPage.jsx` | Voice/video calls, manual invite link join, call history, and meetings dashboard |
-| `/meeting/:token` | `pages/MeetingJoinPage.jsx` | Resolve and join a meeting via invite link |
-| `/join/:code` | `pages/JoinPage.jsx` | Join invite flow |
+| `/meeting/:token` | `pages/MeetingJoinPage.jsx` | Resolve and join a meeting via invite link (auth or guest) |
+| `/chat-invite/:token` | `pages/ChatInvitePage.jsx` | Resolve and accept a direct copy-and-paste chat invite link |
+| `/join/:code` | `pages/JoinPage.jsx` | Join group invite flow |
 | `/u/:username` | `pages/PublicProfilePage.jsx` | Public user profile |
 | `/settings` | `pages/SettingsPage.jsx` | Redesigned 2-column profile, Dark/Light/System theme, privacy, notifications, security & sessions |
 | `/admin` | `pages/AdminPage.jsx` | Admin dashboard (user/report/device management, audit logs) |
