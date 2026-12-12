@@ -1,0 +1,225 @@
+const crypto = require('node:crypto');
+const {
+  app,
+  BrowserWindow,
+  desktopCapturer,
+  globalShortcut,
+  ipcMain,
+  session,
+  shell,
+  systemPreferences,
+} = require('electron');
+const path = require('node:path');
+
+const APP_URL = process.env.VYBE_DESKTOP_URL || 'https://calling-system.cv';
+const ALLOWED_EVENT_TYPES = new Set([
+  'mouse_move',
+  'mouse_down',
+  'mouse_up',
+  'wheel',
+  'key_down',
+  'key_up',
+  'text',
+]);
+
+let mainWindow = null;
+let hostValidatorState = null;
+
+function b64UrlToBuffer(b64url) {
+  const b64 = b64url.replace(/-/g, '+').replace(/_/g, '/');
+  const pad = b64.length % 4 === 0 ? '' : '='.repeat(4 - (b64.length % 4));
+  return Buffer.from(b64 + pad, 'base64');
+}
+
+function isDangerousKeyCombo(key, code, modifiers = {}) {
+  const k = String(key || '').toLowerCase();
+  const c = String(code || '').toLowerCase();
+  const ctrl = !!modifiers.ctrl;
+  const alt = !!modifiers.alt;
+  const meta = !!modifiers.meta;
+  const shift = !!modifiers.shift;
+  if (ctrl && alt && (k === 'delete' || c === 'delete')) return true;
+  if (meta && alt && (k === 'escape' || c === 'escape')) return true;
+  if ((meta && k === 'l') || (meta && ctrl && k === 'q')) return true;
+  if (ctrl && shift && (k === 'escape' || c === 'escape')) return true;
+  if (meta && k === 'q') return true;
+  return false;
+}
+
+function canonicalEventPayload(ev) {
+  const base = {
+    type: ev.type,
+    sessionId: ev.sessionId,
+    shareId: ev.shareId,
+    seq: ev.seq,
+    ts: ev.ts,
+  };
+  if (ev.type === 'mouse_move') {
+    base.x = ev.x;
+    base.y = ev.y;
+  } else if (ev.type === 'mouse_down' || ev.type === 'mouse_up') {
+    base.x = ev.x;
+    base.y = ev.y;
+    base.button = ev.button;
+  } else if (ev.type === 'wheel') {
+    base.x = ev.x;
+    base.y = ev.y;
+    base.deltaX = ev.deltaX;
+    base.deltaY = ev.deltaY;
+  } else if (ev.type === 'key_down' || ev.type === 'key_up') {
+    base.code = ev.code;
+    base.key = ev.key;
+    base.modifiers = ev.modifiers || {};
+  } else if (ev.type === 'text') {
+    base.text = ev.text;
+  }
+  return JSON.stringify(base);
+}
+
+function validateHostEvent(ev) {
+  if (!hostValidatorState || hostValidatorState.closed) {
+    return { ok: false, reason: 'no_active_host_agent' };
+  }
+  const now = Date.now();
+  if (hostValidatorState.expiryMs && now >= hostValidatorState.expiryMs) {
+    hostValidatorState.closed = true;
+    return { ok: false, reason: 'capability_expired' };
+  }
+  if (!ev || typeof ev !== 'object' || !ALLOWED_EVENT_TYPES.has(ev.type)) {
+    return { ok: false, reason: 'disallowed_event' };
+  }
+  if (ev.sessionId !== hostValidatorState.sessionId || ev.shareId !== hostValidatorState.shareId) {
+    return { ok: false, reason: 'session_or_share_mismatch' };
+  }
+  if (!Number.isInteger(ev.seq) || ev.seq <= hostValidatorState.lastSeq) {
+    return { ok: false, reason: 'replay_or_out_of_order' };
+  }
+  if (!Number.isFinite(ev.ts) || Math.abs(now - ev.ts) > 2000) {
+    return { ok: false, reason: 'stale_timestamp' };
+  }
+  if (ev.type === 'key_down' || ev.type === 'key_up') {
+    if (isDangerousKeyCombo(ev.key, ev.code, ev.modifiers)) {
+      return { ok: false, reason: 'blocked_dangerous_combo' };
+    }
+  }
+  const key = b64UrlToBuffer(hostValidatorState.sessionKeyB64);
+  const expected = crypto
+    .createHmac('sha256', key)
+    .update(canonicalEventPayload(ev))
+    .digest('base64url');
+  if (typeof ev.mac !== 'string' || ev.mac.length !== expected.length ||
+      !crypto.timingSafeEqual(Buffer.from(ev.mac), Buffer.from(expected))) {
+    return { ok: false, reason: 'bad_mac' };
+  }
+  hostValidatorState.lastSeq = ev.seq;
+  return { ok: true, event: ev };
+}
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1320,
+    height: 860,
+    minWidth: 960,
+    minHeight: 640,
+    title: 'Vybe',
+    backgroundColor: '#050505',
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  // Enable getDisplayMedia screen + system audio picker on desktop
+  session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
+    try {
+      const sources = await desktopCapturer.getSources({ types: ['screen', 'window'] });
+      if (sources.length > 0) {
+        callback({ video: sources[0], audio: 'loopback' });
+      } else {
+        callback({});
+      }
+    } catch {
+      callback({});
+    }
+  });
+
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://') || url.startsWith('http://')) {
+      shell.openExternal(url);
+    }
+    return { action: 'deny' };
+  });
+
+  mainWindow.loadURL(APP_URL);
+}
+
+app.whenReady().then(() => {
+  createWindow();
+
+  // Global OS-level kill switch hotkey (works even if renderer UI is hung)
+  globalShortcut.register('CommandOrControl+Shift+Escape', () => {
+    if (hostValidatorState) {
+      hostValidatorState.closed = true;
+      hostValidatorState = null;
+    }
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('rc:kill-switch');
+    }
+  });
+
+  ipcMain.handle('rc:start-host-agent', (_event, cfg) => {
+    if (!cfg?.sessionId || !cfg?.shareId || !cfg?.sessionKeyB64) {
+      return { ok: false, reason: 'invalid_config' };
+    }
+    hostValidatorState = {
+      sessionId: cfg.sessionId,
+      shareId: cfg.shareId,
+      sessionKeyB64: cfg.sessionKeyB64,
+      expiryMs: cfg.expiryMs || Date.now() + 60_000,
+      lastSeq: 0,
+      closed: false,
+    };
+    return { ok: true };
+  });
+
+  ipcMain.handle('rc:stop-host-agent', () => {
+    hostValidatorState = null;
+    return { ok: true };
+  });
+
+  ipcMain.handle('rc:check-accessibility', () => {
+    if (process.platform === 'darwin') {
+      return {
+        supported: true,
+        trusted: systemPreferences.isTrustedAccessibilityClient(false),
+      };
+    }
+    return { supported: false, trusted: false };
+  });
+
+  ipcMain.handle('rc:validate-and-inject', (_event, rawEvent) => {
+    const res = validateHostEvent(rawEvent);
+    if (!res.ok) return res;
+    // OS-level injection requires native CGEvent/Accessibility helper; fail-closed if untrusted
+    if (process.platform === 'darwin' && !systemPreferences.isTrustedAccessibilityClient(false)) {
+      return { ok: false, reason: 'accessibility_permission_required' };
+    }
+    return { ok: true, validated: true };
+  });
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll();
+  hostValidatorState = null;
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});

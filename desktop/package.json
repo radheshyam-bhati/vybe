@@ -1,0 +1,57 @@
+{
+  "name": "vybe-desktop",
+  "version": "1.0.0",
+  "description": "Vybe Desktop — End-to-End Encrypted Voice, 4K Video, Meetings & Consent-Based Remote Control",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "build:mac": "electron-builder --mac dmg",
+    "build:win": "electron-builder --win nsis"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "cv.callingsystem.vybe",
+    "productName": "Vybe",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "entitlements.mac.plist"
+    ],
+    "mac": {
+      "category": "public.app-category.social-networking",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "entitlements": "entitlements.mac.plist",
+      "entitlementsInherit": "entitlements.mac.plist",
+      "extendInfo": {
+        "NSCameraUsageDescription": "Vybe uses your camera for video calls and meetings.",
+        "NSMicrophoneUsageDescription": "Vybe uses your microphone for voice calls and meetings.",
+        "NSScreenCaptureUsageDescription": "Vybe uses screen recording when you explicitly share your screen.",
+        "NSAppleEventsUsageDescription": "Vybe uses accessibility events only during explicitly consented remote control sessions."
+      }
+    },
+    "dmg": {
+      "title": "Vybe Desktop",
+      "format": "UDZO"
+    },
+    "win": {
+      "target": "nsis"
+    }
+  }
+}

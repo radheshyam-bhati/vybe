@@ -2,8 +2,13 @@ package com.pscp.websocket;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pscp.entity.User;
+import com.pscp.remotecontrol.RemoteControlAuditService;
+import com.pscp.remotecontrol.RemoteControlSessionManager;
+import com.pscp.remotecontrol.RemoteControlState.EndReason;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
@@ -23,6 +28,17 @@ public class SignalingWebSocketHandler extends TextWebSocketHandler {
     private final Map<UUID, String> userNames = new ConcurrentHashMap<>();
     private final Map<String, Set<UUID>> callParticipants = new ConcurrentHashMap<>();
     private final ObjectMapper mapper = new ObjectMapper();
+    private RemoteControlSessionManager rcSessionManager;
+    private RemoteControlAuditService rcAuditService;
+
+    public SignalingWebSocketHandler() {}
+
+    @Autowired
+    public void setRemoteControlServices(ObjectProvider<RemoteControlSessionManager> rcProvider,
+                                         ObjectProvider<RemoteControlAuditService> auditProvider) {
+        this.rcSessionManager = rcProvider.getIfAvailable();
+        this.rcAuditService = auditProvider.getIfAvailable();
+    }
 
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
@@ -64,11 +80,29 @@ public class SignalingWebSocketHandler extends TextWebSocketHandler {
                 case "call.rejoin":
                     handleCallRejoin(user, payload, session);
                     break;
+                case "screen-share.start":
+                    handleScreenShareStart(user, payload, session);
+                    break;
+                case "screen-share.stop":
+                    handleScreenShareStop(user, payload, session);
+                    break;
                 case "remote-control.request":
+                    handleRemoteControlRequest(user, payload, session);
+                    break;
+                case "remote-control.response":
                 case "remote-control.accept":
                 case "remote-control.deny":
+                    handleRemoteControlResponse(user, payload, type, session);
+                    break;
+                case "remote-control.heartbeat":
+                    handleRemoteControlHeartbeat(user, payload, session);
+                    break;
+                case "remote-control.token-refresh":
+                    handleRemoteControlTokenRefresh(user, payload, session);
+                    break;
                 case "remote-control.stop":
-                    handlePeerSignaling(user, payload, session);
+                case "remote-control.kill-switch":
+                    handleRemoteControlStop(user, payload, type, session);
                     break;
                 default:
                     handlePeerSignaling(user, payload, session);
@@ -222,6 +256,12 @@ public class SignalingWebSocketHandler extends TextWebSocketHandler {
             }
             callParticipants.values().removeIf(Set::isEmpty);
 
+            if (rcSessionManager != null) {
+                for (var ended : rcSessionManager.handleParticipantDisconnected(userId, remoteIp(session))) {
+                    notifyControlEnded(ended);
+                }
+            }
+
             userSessions.forEach((id, s) -> {
                 try {
                     if (s.isOpen()) {
@@ -233,6 +273,200 @@ public class SignalingWebSocketHandler extends TextWebSocketHandler {
                 } catch (Exception ignored) {}
             });
         }
+    }
+
+    private void handleScreenShareStart(User user, Map<String, Object> payload, WebSocketSession session) throws Exception {
+        if (rcSessionManager == null) return;
+        String callId = str(payload.get("callId"));
+        String shareId = str(payload.get("shareId"));
+        if (callId == null || shareId == null) return;
+        rcSessionManager.startShare(callId, shareId, user.getId(), remoteIp(session));
+    }
+
+    private void handleScreenShareStop(User user, Map<String, Object> payload, WebSocketSession session) throws Exception {
+        if (rcSessionManager == null) return;
+        String callId = str(payload.get("callId"));
+        String shareId = str(payload.get("shareId"));
+        if (callId == null) return;
+        rcSessionManager.stopShare(callId, shareId, user.getId(), remoteIp(session))
+                .ifPresent(this::notifyControlEnded);
+    }
+
+    private void handleRemoteControlRequest(User user, Map<String, Object> payload, WebSocketSession session) throws Exception {
+        if (rcSessionManager == null) {
+            handlePeerSignaling(user, payload, session);
+            return;
+        }
+        String callId = str(payload.get("callId"));
+        String shareId = str(payload.get("shareId"));
+        String mode = str(payload.get("mode"));
+        if (callId == null || shareId == null) {
+            sendError(session, "Active screen shareId and callId are required.");
+            return;
+        }
+        try {
+            var rc = rcSessionManager.requestControl(callId, shareId, user.getId(), mode, remoteIp(session));
+            // Forward verified identity & session metadata to host ONLY
+            Map<String, Object> toHost = new LinkedHashMap<>();
+            toHost.put("type", "remote-control.request");
+            toHost.put("sessionId", rc.sessionId);
+            toHost.put("callId", rc.callId);
+            toHost.put("shareId", rc.shareId);
+            toHost.put("mode", rc.mode);
+            toHost.put("fromUserId", user.getId().toString());
+            toHost.put("fromName", user.getDisplayName());
+            toHost.put("fromAvatarUrl", user.getAvatarUrl() != null ? user.getAvatarUrl() : "");
+            toHost.put("expiresAt", rc.requestExpiresAt.toString());
+            sendToUser(rc.hostId, toHost);
+
+            sendToUser(user.getId(), Map.of(
+                    "type", "remote-control.pending",
+                    "sessionId", rc.sessionId,
+                    "callId", rc.callId,
+                    "shareId", rc.shareId,
+                    "expiresAt", rc.requestExpiresAt.toString()
+            ));
+        } catch (RuntimeException e) {
+            sendError(session, e.getMessage());
+        }
+    }
+
+    private void handleRemoteControlResponse(User user, Map<String, Object> payload, String type, WebSocketSession session) throws Exception {
+        if (rcSessionManager == null) {
+            handlePeerSignaling(user, payload, session);
+            return;
+        }
+        String sessionId = str(payload.get("sessionId"));
+        String shareId = str(payload.get("shareId"));
+        boolean allow = "remote-control.accept".equals(type) || Boolean.TRUE.equals(payload.get("accepted"));
+        if (sessionId == null) {
+            sendError(session, "sessionId is required.");
+            return;
+        }
+        try {
+            var rc = rcSessionManager.respondToRequest(sessionId, user.getId(), allow, shareId, remoteIp(session));
+            if (!allow) {
+                Map<String, Object> denied = Map.of(
+                        "type", "remote-control.response",
+                        "sessionId", rc.sessionId,
+                        "callId", rc.callId,
+                        "shareId", rc.shareId,
+                        "accepted", false,
+                        "reason", "denied"
+                );
+                sendToUser(rc.controllerId, denied);
+                sendToUser(rc.hostId, denied);
+                return;
+            }
+            // Send signed capability token + ephemeral per-session HMAC key over TLS WSS
+            Map<String, Object> granted = new LinkedHashMap<>();
+            granted.put("type", "remote-control.response");
+            granted.put("sessionId", rc.sessionId);
+            granted.put("callId", rc.callId);
+            granted.put("shareId", rc.shareId);
+            granted.put("accepted", true);
+            granted.put("mode", rc.mode);
+            granted.put("hostId", rc.hostId.toString());
+            granted.put("controllerId", rc.controllerId.toString());
+            granted.put("controllerName", userNames.getOrDefault(rc.controllerId, "Participant"));
+            granted.put("capabilityToken", rc.latestCapabilityToken);
+            granted.put("sessionKeyB64", rc.sessionKeyB64);
+            granted.put("grantExpiresAt", rc.grantExpiresAt.toString());
+            sendToUser(rc.controllerId, granted);
+            sendToUser(rc.hostId, granted);
+        } catch (RuntimeException e) {
+            sendError(session, e.getMessage());
+        }
+    }
+
+    private void handleRemoteControlHeartbeat(User user, Map<String, Object> payload, WebSocketSession session) throws Exception {
+        if (rcSessionManager == null) return;
+        String sessionId = str(payload.get("sessionId"));
+        if (sessionId == null) return;
+        try {
+            rcSessionManager.recordHeartbeat(sessionId, user.getId(), remoteIp(session));
+        } catch (RuntimeException e) {
+            sendError(session, e.getMessage());
+        }
+    }
+
+    private void handleRemoteControlTokenRefresh(User user, Map<String, Object> payload, WebSocketSession session) throws Exception {
+        if (rcSessionManager == null) return;
+        String sessionId = str(payload.get("sessionId"));
+        if (sessionId == null) return;
+        try {
+            rcSessionManager.refreshCapabilityToken(sessionId, user.getId(), remoteIp(session))
+                    .ifPresent(token -> sendToUser(user.getId(), Map.of(
+                            "type", "remote-control.token",
+                            "sessionId", sessionId,
+                            "capabilityToken", token
+                    )));
+        } catch (RuntimeException e) {
+            sendError(session, e.getMessage());
+        }
+    }
+
+    private void handleRemoteControlStop(User user, Map<String, Object> payload, String type, WebSocketSession session) throws Exception {
+        if (rcSessionManager == null) {
+            handlePeerSignaling(user, payload, session);
+            return;
+        }
+        String sessionId = str(payload.get("sessionId"));
+        if (sessionId == null) return;
+        try {
+            var opt = rcSessionManager.getSession(sessionId);
+            if (opt.isEmpty()) return;
+            var rc = opt.get();
+            EndReason reason = "remote-control.kill-switch".equals(type)
+                    ? EndReason.KILL_SWITCH
+                    : rc.hostId.equals(user.getId()) ? EndReason.REVOKED_BY_HOST : EndReason.RELEASED_BY_CONTROLLER;
+            rcSessionManager.endSession(sessionId, user.getId(), reason, remoteIp(session));
+            notifyControlEnded(rc);
+        } catch (RuntimeException e) {
+            sendError(session, e.getMessage());
+        }
+    }
+
+    private void notifyControlEnded(RemoteControlSessionManager.ControlSession rc) {
+        Map<String, Object> msg = Map.of(
+                "type", "remote-control.ended",
+                "sessionId", rc.sessionId,
+                "callId", rc.callId,
+                "shareId", rc.shareId,
+                "reason", rc.endReason != null ? rc.endReason.code() : "ended"
+        );
+        sendToUser(rc.hostId, msg);
+        sendToUser(rc.controllerId, msg);
+    }
+
+    private void sendToUser(UUID userId, Map<String, Object> payload) {
+        WebSocketSession s = userSessions.get(userId);
+        if (s != null && s.isOpen()) {
+            try {
+                s.sendMessage(new TextMessage(mapper.writeValueAsString(payload)));
+            } catch (Exception ignored) {}
+        }
+    }
+
+    private void sendError(WebSocketSession session, String message) {
+        try {
+            if (session != null && session.isOpen()) {
+                session.sendMessage(new TextMessage(mapper.writeValueAsString(Map.of(
+                        "type", "remote-control.error",
+                        "message", message != null ? message : "Remote control error"
+                ))));
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private static String str(Object o) {
+        return o instanceof String s && !s.isBlank() ? s.trim() : null;
+    }
+
+    private static String remoteIp(WebSocketSession session) {
+        return session != null && session.getRemoteAddress() != null
+                ? session.getRemoteAddress().getAddress().getHostAddress()
+                : null;
     }
 
     @Override

@@ -17,8 +17,8 @@ export const MODE_PERMISSIONS = {
   [RemoteControlMode.FULL]: {
     mouse: true,
     keyboard: true,
-    clipboard: true,
-    fileTransfer: true,
+    clipboard: false,
+    fileTransfer: false,
     scroll: true,
     rightClick: true,
     dragDrop: true,
@@ -53,7 +53,7 @@ export const MODE_PERMISSIONS = {
   [RemoteControlMode.PRESENTER]: {
     mouse: false,
     keyboard: true,
-    clipboard: true,
+    clipboard: false,
     fileTransfer: false,
     scroll: false,
     rightClick: false,

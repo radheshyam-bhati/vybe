@@ -4,6 +4,7 @@ import { useCallStore } from '../../store/callStore.js';
 import { MODE_INFO, RemoteControlMode, MODE_PERMISSIONS } from '../../services/remoteControl.service.js';
 import { signalingService } from '../../services/signaling.service.js';
 import { createPortal } from 'react-dom';
+import Avatar from '../ui/Avatar.jsx';
 
 const MODE_ICONS = {
   [RemoteControlMode.FULL]: Gamepad2,
@@ -41,7 +42,9 @@ export default function RemoteControlRequestModal({ onAccept, onDeny }) {
     return () => clearInterval(timer);
   }, [incomingRequest]);
 
-  const handleAccept = () => {
+  const handleAccept = (e) => {
+    // Reject synthetic/injected clicks to prevent a controller from self-approving
+    if (e && e.isTrusted === false) return;
     if (incomingRequest && onAccept) {
       onAccept({
         ...incomingRequest,
@@ -80,12 +83,14 @@ export default function RemoteControlRequestModal({ onAccept, onDeny }) {
         {/* Header */}
         <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-xl bg-zinc-900 border border-white/10 flex items-center justify-center">
-              <Gamepad2 className="h-6 w-6 text-primary" />
-            </div>
+            <Avatar
+              name={fromName}
+              src={incomingRequest.fromAvatarUrl || undefined}
+              size={44}
+            />
             <div>
               <p className="text-lg font-semibold text-white">Remote Control Request</p>
-              <p className="text-sm text-zinc-400">{fromName} wants to control your screen</p>
+              <p className="text-sm text-zinc-400">{fromName} wants to control your shared screen</p>
             </div>
           </div>
           <div className="text-right">
@@ -146,15 +151,18 @@ export default function RemoteControlRequestModal({ onAccept, onDeny }) {
           </div>
         </div>
 
-        {/* Actions */}
+        {/* Actions (Default focus on Deny) */}
         <div className="px-6 py-4 border-t border-white/10 flex gap-3">
           <button
+            type="button"
+            autoFocus
             onClick={handleDeny}
-            className="flex-1 px-4 py-3 rounded-xl border border-white/10 bg-white/5 text-zinc-300 font-medium hover:bg-white/10 transition-colors"
+            className="flex-1 px-4 py-3 rounded-xl border border-white/20 bg-white/10 text-white font-semibold hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-white/50 transition-colors"
           >
             Deny
           </button>
           <button
+            type="button"
             onClick={handleAccept}
             className="flex-1 px-4 py-3 rounded-xl bg-primary text-primary-foreground font-medium hover:opacity-90 transition-colors"
           >
