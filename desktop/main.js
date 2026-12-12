@@ -4,6 +4,7 @@ const {
   BrowserWindow,
   Notification,
   desktopCapturer,
+  dialog,
   globalShortcut,
   ipcMain,
   session,
@@ -219,6 +220,25 @@ function createWindow() {
   // Enable getDisplayMedia screen + system audio picker on desktop
   session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
     try {
+      if (process.platform === 'darwin') {
+        const screenStatus = systemPreferences.getMediaAccessStatus('screen');
+        if (screenStatus === 'denied' || screenStatus === 'restricted') {
+          const choice = await dialog.showMessageBox(mainWindow, {
+            type: 'info',
+            title: 'Screen Recording Permission Required',
+            message: 'Enable Screen Recording for Vybe',
+            detail: 'Screen sharing is currently disabled in macOS Privacy & Security. Click "Open Settings" to enable Vybe, then retry.',
+            buttons: ['Open Settings', 'Cancel'],
+            defaultId: 0,
+            cancelId: 1,
+          });
+          if (choice.response === 0) {
+            shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture');
+          }
+          callback({});
+          return;
+        }
+      }
       const sources = await desktopCapturer.getSources({ types: ['screen', 'window'] });
       if (sources.length > 0) {
         callback({ video: sources[0], audio: 'loopback' });
@@ -312,14 +332,39 @@ app.whenReady().then(async () => {
     return { ok: true };
   });
 
-  ipcMain.handle('rc:check-accessibility', (_event, prompt = false) => {
+  ipcMain.handle('rc:check-accessibility', async (_event, prompt = false) => {
     if (process.platform === 'darwin') {
+      const trusted = systemPreferences.isTrustedAccessibilityClient(Boolean(prompt));
+      if (!trusted && prompt) {
+        const choice = await dialog.showMessageBox(mainWindow, {
+          type: 'info',
+          title: 'Accessibility Permission Required',
+          message: 'Enable Accessibility for Remote Control',
+          detail: 'To let approved participants control your mouse and keyboard, enable Vybe in Privacy & Security → Accessibility.',
+          buttons: ['Open Settings', 'Cancel'],
+          defaultId: 0,
+          cancelId: 1,
+        });
+        if (choice.response === 0) {
+          shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility');
+        }
+      }
       return {
         supported: true,
-        trusted: systemPreferences.isTrustedAccessibilityClient(Boolean(prompt)),
+        trusted,
       };
     }
     return { supported: process.platform === 'win32', trusted: process.platform === 'win32' };
+  });
+
+  ipcMain.handle('rc:open-permission-settings', (_event, kind) => {
+    if (process.platform !== 'darwin') return false;
+    if (kind === 'screen') {
+      shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture');
+      return true;
+    }
+    shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility');
+    return true;
   });
 
   ipcMain.handle('rc:validate-and-inject', (_event, rawEvent) => {

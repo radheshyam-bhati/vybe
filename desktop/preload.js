@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('vybeDesktop', {
   stopHostAgent: () => ipcRenderer.invoke('rc:stop-host-agent'),
   validateAndInject: (rawEvent) => ipcRenderer.invoke('rc:validate-and-inject', rawEvent),
   checkAccessibilityPermission: (prompt = false) => ipcRenderer.invoke('rc:check-accessibility', Boolean(prompt)),
+  openPermissionSettings: (kind) => ipcRenderer.invoke('rc:open-permission-settings', kind),
   onKillSwitch: (handler) => {
     const listener = () => handler?.();
     ipcRenderer.on('rc:kill-switch', listener);
