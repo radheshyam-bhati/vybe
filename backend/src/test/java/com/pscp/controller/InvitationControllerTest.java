@@ -2,7 +2,6 @@ package com.pscp.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.pscp.repository.FriendRequestRepository;
 import com.pscp.repository.FriendshipRepository;
 import com.pscp.repository.InvitationRepository;
 import com.pscp.repository.UserRepository;
@@ -41,9 +40,6 @@ class InvitationControllerTest {
 
     @Autowired
     private FriendshipRepository friendshipRepository;
-
-    @Autowired
-    private FriendRequestRepository friendRequestRepository;
 
     @Autowired
     private UserRepository userRepository;

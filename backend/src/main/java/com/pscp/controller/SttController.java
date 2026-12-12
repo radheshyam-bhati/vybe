@@ -15,7 +15,6 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
 
@@ -146,7 +145,8 @@ public class SttController {
 
             // Parse and return Groq response
             String body = response.getBody();
-            Map<String, Object> result = mapper.readValue(body, Map.class);
+            Map<String, Object> result = mapper.readValue(
+                    body, new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
             
             log.debug("Transcription successful for user: {}", userId);
             return ResponseEntity.ok(result);

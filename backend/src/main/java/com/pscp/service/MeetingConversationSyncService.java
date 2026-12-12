@@ -63,7 +63,7 @@ public class MeetingConversationSyncService {
         List<UUID> authUserIds = participantRepository.findByMeetingIdOrderByJoinedAtAsc(meeting.getId())
                 .stream()
                 .filter(p -> !p.isGuest() && p.getUserId() != null)
-                .map(MeetingParticipant::getUserId)
+                .map(p -> p.getUserId())
                 .distinct()
                 .toList();
 

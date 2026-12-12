@@ -86,7 +86,7 @@ public class RemoteControlAuditService {
         if (sessionId == null || reason == null || count <= 0) return;
         aggregatedRejects
                 .computeIfAbsent(sessionId, k -> new ConcurrentHashMap<>())
-                .merge(reason, count, Long::sum);
+                .merge(reason, count, (a, b) -> (a == null ? 0L : a) + (b == null ? 0L : b));
         record("rejected_event", null, null, sessionId, null, null, "rejected",
                 reason + ":" + count);
     }

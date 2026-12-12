@@ -2,7 +2,6 @@ package com.pscp.websocket;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pscp.entity.User;
-import com.pscp.remotecontrol.RemoteControlAuditService;
 import com.pscp.remotecontrol.RemoteControlSessionManager;
 import com.pscp.remotecontrol.RemoteControlState.EndReason;
 import org.slf4j.Logger;
@@ -29,15 +28,12 @@ public class SignalingWebSocketHandler extends TextWebSocketHandler {
     private final Map<String, Set<UUID>> callParticipants = new ConcurrentHashMap<>();
     private final ObjectMapper mapper = new ObjectMapper();
     private RemoteControlSessionManager rcSessionManager;
-    private RemoteControlAuditService rcAuditService;
 
     public SignalingWebSocketHandler() {}
 
     @Autowired
-    public void setRemoteControlServices(ObjectProvider<RemoteControlSessionManager> rcProvider,
-                                         ObjectProvider<RemoteControlAuditService> auditProvider) {
+    public void setRemoteControlServices(ObjectProvider<RemoteControlSessionManager> rcProvider) {
         this.rcSessionManager = rcProvider.getIfAvailable();
-        this.rcAuditService = auditProvider.getIfAvailable();
     }
 
     @Override

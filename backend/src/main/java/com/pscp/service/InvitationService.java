@@ -2,7 +2,6 @@ package com.pscp.service;
 
 import com.pscp.entity.Conversation;
 import com.pscp.entity.ConversationMember;
-import com.pscp.entity.FriendRequest;
 import com.pscp.entity.Friendship;
 import com.pscp.entity.Invitation;
 import com.pscp.entity.User;
