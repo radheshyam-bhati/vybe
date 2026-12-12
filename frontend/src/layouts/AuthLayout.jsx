@@ -1,5 +1,5 @@
 import { Link, Outlet, useLocation } from 'react-router-dom';
-import { Zap, Sun, Moon, ArrowRight } from 'lucide-react';
+import { Sun, Moon, ArrowRight } from 'lucide-react';
 import { useThemeStore } from '../store/themeStore.js';
 import VybeHeroShowcase from '../components/auth/VybeHeroShowcase.jsx';
 
@@ -66,9 +66,11 @@ export default function AuthLayout() {
       {/* Top Minimalist Header */}
       <header className="sticky top-0 z-50 flex w-full shrink-0 items-center justify-between border-b border-border/80 bg-secondary/75 px-4 py-2.5 backdrop-blur-xl sm:px-6">
         <Link to="/login" className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-md">
-            <Zap size={18} strokeWidth={2.5} />
-          </div>
+          <img
+            src="/logo.png"
+            alt="Vybe"
+            className="h-9 w-9 rounded-xl object-cover shadow-md"
+          />
           <div className="flex items-center gap-2">
             <span className="font-heading text-lg font-bold tracking-tight text-foreground">VYBE</span>
             <span className="hidden rounded-full border border-border bg-card px-2 py-0.5 text-[10px] font-medium text-muted-foreground sm:inline-block">

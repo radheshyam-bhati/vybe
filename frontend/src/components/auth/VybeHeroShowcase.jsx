@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  Zap,
   ShieldCheck,
   Video,
   Mic,
@@ -269,8 +268,8 @@ export default function VybeHeroShowcase() {
               <span className="absolute bottom-0 left-1/2 h-1.5 w-1.5 -translate-x-1/2 translate-y-1/2 rounded-full bg-emerald-400" />
             </div>
             {/* Core Icon */}
-            <div className="relative flex h-13 w-13 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-xl ring-4 ring-primary/20">
-              <Zap size={22} strokeWidth={2.5} />
+            <div className="relative flex h-13 w-13 items-center justify-center overflow-hidden rounded-2xl shadow-xl ring-4 ring-primary/20">
+              <img src="/logo.png" alt="Vybe Core" className="h-full w-full object-cover" />
             </div>
             <span className="mt-2 rounded-full border border-border bg-background/95 px-2.5 py-0.5 font-mono text-[9px] font-semibold tracking-wider text-muted-foreground uppercase shadow-sm">
               Vybe Core
