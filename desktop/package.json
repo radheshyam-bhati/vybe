@@ -31,6 +31,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "inputInjector.js",
       "entitlements.mac.plist",
       "build/icon.png",
       "build/icon.icns",

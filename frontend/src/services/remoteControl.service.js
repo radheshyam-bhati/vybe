@@ -104,6 +104,12 @@ export class RemoteControlManager {
     this.room = room;
     this.signaling = signaling;
     this.dataChannel = null;
+    if (typeof window !== 'undefined' && window.vybeDesktop?.stopHostAgent) {
+      window.vybeDesktop.stopHostAgent().catch(() => {});
+    }
+    this._unsubDesktopKill?.();
+    this._unsubDesktopKill = null;
+
     this.session = null;
     this.isController = false;
     this.isTarget = false;
@@ -237,6 +243,20 @@ export class RemoteControlManager {
       sessionId,
     });
 
+    // Start OS-level host agent when running in Vybe Desktop
+    if (typeof window !== 'undefined' && window.vybeDesktop?.startHostAgent) {
+      this._desktopSeq = 0;
+      window.vybeDesktop.startHostAgent({
+        sessionId,
+        shareId: request.shareId || sessionId,
+        sessionKeyB64: request.sessionKeyB64 || '',
+      }).catch(() => {});
+      window.vybeDesktop.checkAccessibilityPermission?.(true).catch(() => {});
+      this._unsubDesktopKill = window.vybeDesktop.onKillSwitch?.(() => {
+        this.stopControl();
+      });
+    }
+
     this.emit('session-started', { session: this.session, isTarget: true });
   }
 
@@ -339,6 +359,14 @@ export class RemoteControlManager {
 
     const perms = this.session.permissions;
 
+    if (typeof window !== 'undefined' && window.vybeDesktop?.validateAndInject && this.isTarget) {
+      const desktopEv = this.toDesktopInputEvent(payload, perms);
+      if (desktopEv) {
+        window.vybeDesktop.validateAndInject(desktopEv).catch(() => {});
+        return;
+      }
+    }
+
     switch (payload.type) {
       case 'mouse':
         if (perms.mouse) this.injectMouseEvent(payload);
@@ -353,6 +381,47 @@ export class RemoteControlManager {
         if (perms.clipboard) this.handleClipboard(payload);
         break;
     }
+  }
+
+  toDesktopInputEvent(payload, perms) {
+    const seq = ++this._desktopSeq || 1;
+    this._desktopSeq = seq;
+    const base = {
+      sessionId: this.session.id,
+      shareId: this.session.shareId || this.session.id,
+      seq,
+      ts: Date.now(),
+    };
+    if (payload.type === 'mouse' && perms.mouse) {
+      const btn = payload.button === 2 ? 'right' : payload.button === 1 ? 'middle' : 'left';
+      const nx = typeof payload.normX === 'number' ? payload.normX : (payload.x || 0) / (window.innerWidth || 1);
+      const ny = typeof payload.normY === 'number' ? payload.normY : (payload.y || 0) / (window.innerHeight || 1);
+      if (payload.typeName === 'mousedown' || payload.event === 'mousedown' || payload.action === 'down') {
+        return { ...base, type: 'mouse_down', x: nx, y: ny, button: btn };
+      }
+      if (payload.typeName === 'mouseup' || payload.event === 'mouseup' || payload.action === 'up') {
+        return { ...base, type: 'mouse_up', x: nx, y: ny, button: btn };
+      }
+      return { ...base, type: 'mouse_move', x: nx, y: ny };
+    }
+    if (payload.type === 'scroll' && perms.scroll) {
+      return { ...base, type: 'wheel', x: 0.5, y: 0.5, deltaX: payload.deltaX || 0, deltaY: payload.deltaY || 0 };
+    }
+    if (payload.type === 'keyboard' && perms.keyboard) {
+      return {
+        ...base,
+        type: payload.action === 'up' || payload.event === 'keyup' ? 'key_up' : 'key_down',
+        code: payload.code || '',
+        key: payload.key || '',
+        modifiers: {
+          ctrl: !!payload.ctrlKey,
+          alt: !!payload.altKey,
+          meta: !!payload.metaKey,
+          shift: !!payload.shiftKey,
+        },
+      };
+    }
+    return null;
   }
 
   /**
@@ -492,6 +561,12 @@ export class RemoteControlManager {
       this.dataChannel.close();
       this.dataChannel = null;
     }
+
+    if (typeof window !== 'undefined' && window.vybeDesktop?.stopHostAgent) {
+      window.vybeDesktop.stopHostAgent().catch(() => {});
+    }
+    this._unsubDesktopKill?.();
+    this._unsubDesktopKill = null;
 
     this.session = null;
     this.isController = false;

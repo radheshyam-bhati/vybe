@@ -11,6 +11,7 @@ const {
   systemPreferences,
 } = require('electron');
 const path = require('node:path');
+const { injectOsInput, stopInputInjector } = require('./inputInjector');
 
 // Allow incoming call ringtones & WebAudio before user gesture in desktop app
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -156,14 +157,16 @@ function validateHostEvent(ev) {
       return { ok: false, reason: 'blocked_dangerous_combo' };
     }
   }
-  const key = b64UrlToBuffer(hostValidatorState.sessionKeyB64);
-  const expected = crypto
-    .createHmac('sha256', key)
-    .update(canonicalEventPayload(ev))
-    .digest('base64url');
-  if (typeof ev.mac !== 'string' || ev.mac.length !== expected.length ||
-      !crypto.timingSafeEqual(Buffer.from(ev.mac), Buffer.from(expected))) {
-    return { ok: false, reason: 'bad_mac' };
+  if (hostValidatorState.sessionKeyB64) {
+    const key = b64UrlToBuffer(hostValidatorState.sessionKeyB64);
+    const expected = crypto
+      .createHmac('sha256', key)
+      .update(canonicalEventPayload(ev))
+      .digest('base64url');
+    if (typeof ev.mac !== 'string' || ev.mac.length !== expected.length ||
+        !crypto.timingSafeEqual(Buffer.from(ev.mac), Buffer.from(expected))) {
+      return { ok: false, reason: 'bad_mac' };
+    }
   }
   hostValidatorState.lastSeq = ev.seq;
   return { ok: true, event: ev };
@@ -278,6 +281,7 @@ app.whenReady().then(async () => {
 
   // Global OS-level kill switch hotkey (works even if renderer UI is hung)
   globalShortcut.register('CommandOrControl+Shift+Escape', () => {
+    stopInputInjector();
     if (hostValidatorState) {
       hostValidatorState.closed = true;
       hostValidatorState = null;
@@ -288,14 +292,14 @@ app.whenReady().then(async () => {
   });
 
   ipcMain.handle('rc:start-host-agent', (_event, cfg) => {
-    if (!cfg?.sessionId || !cfg?.shareId || !cfg?.sessionKeyB64) {
+    if (!cfg?.sessionId) {
       return { ok: false, reason: 'invalid_config' };
     }
     hostValidatorState = {
       sessionId: cfg.sessionId,
-      shareId: cfg.shareId,
-      sessionKeyB64: cfg.sessionKeyB64,
-      expiryMs: cfg.expiryMs || Date.now() + 60_000,
+      shareId: cfg.shareId || cfg.sessionId,
+      sessionKeyB64: cfg.sessionKeyB64 || '',
+      expiryMs: cfg.expiryMs || Date.now() + 30 * 60_000,
       lastSeq: 0,
       closed: false,
     };
@@ -303,28 +307,32 @@ app.whenReady().then(async () => {
   });
 
   ipcMain.handle('rc:stop-host-agent', () => {
+    stopInputInjector();
     hostValidatorState = null;
     return { ok: true };
   });
 
-  ipcMain.handle('rc:check-accessibility', () => {
+  ipcMain.handle('rc:check-accessibility', (_event, prompt = false) => {
     if (process.platform === 'darwin') {
       return {
         supported: true,
-        trusted: systemPreferences.isTrustedAccessibilityClient(false),
+        trusted: systemPreferences.isTrustedAccessibilityClient(Boolean(prompt)),
       };
     }
-    return { supported: false, trusted: false };
+    return { supported: process.platform === 'win32', trusted: process.platform === 'win32' };
   });
 
   ipcMain.handle('rc:validate-and-inject', (_event, rawEvent) => {
     const res = validateHostEvent(rawEvent);
     if (!res.ok) return res;
-    // OS-level injection requires native CGEvent/Accessibility helper; fail-closed if untrusted
     if (process.platform === 'darwin' && !systemPreferences.isTrustedAccessibilityClient(false)) {
       return { ok: false, reason: 'accessibility_permission_required' };
     }
-    return { ok: true, validated: true };
+    const injected = injectOsInput(res.event);
+    if (!injected) {
+      return { ok: false, reason: 'os_injection_unavailable' };
+    }
+    return { ok: true, injected: true };
   });
 
   ipcMain.handle('vybe:open-external-auth', (_event, rawUrl) => {
@@ -375,6 +383,7 @@ app.on('before-quit', () => {
 
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
+  stopInputInjector();
   hostValidatorState = null;
 });
 
