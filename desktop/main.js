@@ -251,12 +251,8 @@ function createWindow() {
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    // Open Google OAuth or external auth URLs in the user's default browser
-    if (url.startsWith('https://accounts.google.com/')) {
-      shell.openExternal(`${APP_URL}/login?desktop_auth=1`);
-      return { action: 'deny' };
-    }
     const isAuthPopup =
+      url.startsWith('https://accounts.google.com/') ||
       url.startsWith('https://calling-system.cv/') ||
       url.startsWith('http://localhost:') ||
       url.startsWith('http://127.0.0.1:');
@@ -265,14 +261,14 @@ function createWindow() {
         action: 'allow',
         overrideBrowserWindowOptions: {
           width: 480,
-          height: 620,
+          height: 640,
+          center: true,
+          resizable: true,
+          minimizable: false,
+          maximizable: false,
           fullscreenable: false,
           autoHideMenuBar: true,
-          webPreferences: {
-            contextIsolation: true,
-            nodeIntegration: false,
-            sandbox: true,
-          },
+          title: 'Sign in with Google',
         },
       };
     }

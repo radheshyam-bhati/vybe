@@ -38,7 +38,6 @@ export default function LoginPage() {
   const submitMfa = useAuthStore((s) => s.submitMfa);
   const toast = useUiStore((s) => s.toast);
   const isDesktopHandoff = params.get('desktop_auth') === '1';
-  const isDesktopApp = Boolean(window.vybeDesktop?.isDesktop && window.vybeDesktop?.openExternalAuth);
   const [desktopDeepLink, setDesktopDeepLink] = useState('');
   const [googleLoading, setGoogleLoading] = useState(false);
   const [passkeyLoading, setPasskeyLoading] = useState(false);
@@ -381,24 +380,12 @@ export default function LoginPage() {
       <div className="pt-2 text-center">
         <p className="text-xs text-muted-foreground">
           Don't have an account?{' '}
-          {isDesktopApp ? (
-            <button
-              type="button"
-              onClick={() =>
-                window.vybeDesktop.openExternalAuth(`${window.location.origin}/signup?desktop_auth=1`)
-              }
-              className="cursor-pointer font-semibold text-primary hover:underline"
-            >
-              Create an account
-            </button>
-          ) : (
-            <Link
-              to={isDesktopHandoff ? '/signup?desktop_auth=1' : '/signup'}
-              className="font-semibold text-primary hover:underline"
-            >
-              Create an account
-            </Link>
-          )}
+          <Link
+            to={isDesktopHandoff ? '/signup?desktop_auth=1' : '/signup'}
+            className="font-semibold text-primary hover:underline"
+          >
+            Create an account
+          </Link>
         </p>
       </div>
     </div>
