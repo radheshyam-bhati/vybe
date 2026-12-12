@@ -23,8 +23,8 @@ const CHAT_DEMO_MESSAGES = [
   'Audio latency looks great at 18ms.',
 ];
 
-/** Clean abstract vector avatar in pure slate/blue/emerald tones. */
-function AbstractAvatar({ variant = 'blue', size = 'md' }) {
+/** Clean abstract vector avatar in neutral slate/emerald tones. */
+function AbstractAvatar({ variant = 'neutral', size = 'md' }) {
   const palette =
     variant === 'emerald'
       ? { bg: 'bg-emerald-600', ring: 'ring-emerald-400/35' }
@@ -286,7 +286,7 @@ export default function VybeHeroShowcase() {
             </div>
             <div className="flex items-start gap-2.5">
               <div className="relative">
-                <AbstractAvatar variant="blue" size="sm" />
+                <AbstractAvatar variant="neutral" size="sm" />
                 <span className="absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full border-2 border-background bg-emerald-500" />
               </div>
               <div className="min-w-0 flex-1">
@@ -316,7 +316,7 @@ export default function VybeHeroShowcase() {
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
                 02 · Live Meeting
               </span>
-              <span className="rounded-md bg-blue-500/15 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-blue-500">
+              <span className="rounded-md border border-border bg-accent px-1.5 py-0.5 font-mono text-[9px] font-semibold text-foreground">
                 4K · {formatClock(meetingSecs)}
               </span>
             </div>

@@ -28,23 +28,23 @@ export default function AuthLayout() {
             backgroundSize: '56px 56px',
           }}
         />
-        {/* Slow-drifting mesh gradient wash for ambient depth */}
+        {/* Slow-drifting neutral depth wash */}
         <div className="vybe-mesh-drift absolute inset-[-15%] opacity-70 dark:opacity-100">
-          <div className="absolute top-[8%] left-[12%] h-105 w-140 rounded-full bg-blue-500/7 blur-3xl dark:bg-white/4" />
-          <div className="absolute top-[35%] right-[8%] h-95 w-120 rounded-full bg-violet-500/6 blur-3xl dark:bg-white/3" />
-          <div className="absolute bottom-[5%] left-[38%] h-85 w-130 rounded-full bg-indigo-500/5 blur-3xl dark:bg-white/2.5" />
+          <div className="absolute top-[8%] left-[12%] h-105 w-140 rounded-full bg-foreground/[0.035] blur-3xl dark:bg-white/[0.04]" />
+          <div className="absolute top-[35%] right-[8%] h-95 w-120 rounded-full bg-foreground/[0.03] blur-3xl dark:bg-white/[0.03]" />
+          <div className="absolute bottom-[5%] left-[38%] h-85 w-130 rounded-full bg-foreground/[0.025] blur-3xl dark:bg-white/[0.025]" />
         </div>
-        <div className="vybe-orb-drift absolute -top-36 -left-24 h-115 w-115 rounded-full bg-blue-500/14 blur-3xl dark:bg-white/4" />
-        <div className="vybe-orb-drift absolute top-1/3 -right-28 h-105 w-105 rounded-full bg-sky-500/12 blur-3xl [animation-delay:3s] dark:bg-white/3" />
-        <div className="vybe-orb-drift absolute -bottom-36 left-1/3 h-95 w-95 rounded-full bg-violet-500/10 blur-3xl [animation-delay:6s] dark:bg-white/3" />
+        <div className="vybe-orb-drift absolute -top-36 -left-24 h-115 w-115 rounded-full bg-foreground/[0.04] blur-3xl dark:bg-white/[0.04]" />
+        <div className="vybe-orb-drift absolute top-1/3 -right-28 h-105 w-105 rounded-full bg-foreground/[0.03] blur-3xl [animation-delay:3s] dark:bg-white/[0.03]" />
+        <div className="vybe-orb-drift absolute -bottom-36 left-1/3 h-95 w-95 rounded-full bg-foreground/[0.03] blur-3xl [animation-delay:6s] dark:bg-white/[0.03]" />
         {/* Sparse floating ambient particles */}
         {[
-          { top: '18%', left: '22%', size: 4, delay: '0s', bg: 'bg-blue-400 dark:bg-white/40', glow: 'rgba(255,255,255,0.25)' },
-          { top: '30%', left: '78%', size: 3, delay: '1.4s', bg: 'bg-violet-400 dark:bg-white/30', glow: 'rgba(255,255,255,0.2)' },
-          { top: '62%', left: '14%', size: 3, delay: '2.6s', bg: 'bg-sky-400 dark:bg-white/30', glow: 'rgba(255,255,255,0.2)' },
-          { top: '74%', left: '68%', size: 4, delay: '3.8s', bg: 'bg-indigo-400 dark:bg-white/40', glow: 'rgba(255,255,255,0.25)' },
-          { top: '45%', left: '45%', size: 2, delay: '5s', bg: 'bg-blue-300 dark:bg-white/25', glow: 'rgba(255,255,255,0.2)' },
-          { top: '85%', left: '30%', size: 3, delay: '6.2s', bg: 'bg-violet-300 dark:bg-white/30', glow: 'rgba(255,255,255,0.2)' },
+          { top: '18%', left: '22%', size: 4, delay: '0s', bg: 'bg-foreground/20 dark:bg-white/40', glow: 'rgba(255,255,255,0.2)' },
+          { top: '30%', left: '78%', size: 3, delay: '1.4s', bg: 'bg-foreground/15 dark:bg-white/30', glow: 'rgba(255,255,255,0.18)' },
+          { top: '62%', left: '14%', size: 3, delay: '2.6s', bg: 'bg-foreground/15 dark:bg-white/30', glow: 'rgba(255,255,255,0.18)' },
+          { top: '74%', left: '68%', size: 4, delay: '3.8s', bg: 'bg-foreground/20 dark:bg-white/40', glow: 'rgba(255,255,255,0.2)' },
+          { top: '45%', left: '45%', size: 2, delay: '5s', bg: 'bg-foreground/15 dark:bg-white/25', glow: 'rgba(255,255,255,0.16)' },
+          { top: '85%', left: '30%', size: 3, delay: '6.2s', bg: 'bg-foreground/15 dark:bg-white/30', glow: 'rgba(255,255,255,0.18)' },
         ].map((p, i) => (
           <span
             key={i}
