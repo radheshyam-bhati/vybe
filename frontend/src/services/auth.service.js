@@ -49,7 +49,9 @@ export const authService = {
   verifyEmail: (token) => apiPost('/api/auth/verify-email', { token }),
   resendVerification: (email) => apiPost('/api/auth/resend-verification', { email }),
   forgotPassword: (email) => apiPost('/api/auth/forgot-password', { email }),
-  resetPassword: (data) => apiPost('/api/auth/reset-password', data)
+  resetPassword: (data) => apiPost('/api/auth/reset-password', data),
+  createDesktopCode: () => apiPost('/api/auth/desktop-code', {}),
+  exchangeDesktopCode: (code) => apiPost('/api/auth/desktop-exchange', { code })
 };
 
 export default authService;

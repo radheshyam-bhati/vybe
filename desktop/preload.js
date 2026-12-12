@@ -13,4 +13,10 @@ contextBridge.exposeInMainWorld('vybeDesktop', {
     return () => ipcRenderer.removeListener('rc:kill-switch', listener);
   },
   notifyIncomingCall: (info) => ipcRenderer.send('vybe:incoming-call', info),
+  openExternalAuth: (url) => ipcRenderer.invoke('vybe:open-external-auth', url),
+  onAuthCode: (handler) => {
+    const listener = (_event, code) => handler?.(code);
+    ipcRenderer.on('vybe:auth-code', listener);
+    return () => ipcRenderer.removeListener('vybe:auth-code', listener);
+  },
 });

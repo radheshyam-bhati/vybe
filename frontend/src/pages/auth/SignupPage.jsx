@@ -7,6 +7,7 @@ import { invitationService } from '../../services/invitation.service.js';
 import { useAuthStore } from '../../store/authStore.js';
 import { useUiStore } from '../../store/uiStore.js';
 import GoogleButton from '../../components/ui/GoogleButton.jsx';
+import { completeDesktopBrowserAuth } from '../../utils/desktopAuth.js';
 
 const inputCls =
   'h-12 w-full rounded-xl border border-border bg-input pr-4 pl-10 text-sm text-foreground placeholder:text-muted-foreground transition-all duration-200 hover:border-foreground/30 focus:border-ring focus:ring-2 focus:ring-ring/20 focus:outline-none disabled:opacity-50';
@@ -23,6 +24,9 @@ export default function SignupPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const inviteToken = params.get('invite') || '';
+  const isDesktopHandoff = params.get('desktop_auth') === '1';
+  const authStatus = useAuthStore((s) => s.status);
+  const [desktopDeepLink, setDesktopDeepLink] = useState('');
   const [inviteInfo, setInviteInfo] = useState(null);
   const googleLogin = useAuthStore((s) => s.googleLogin);
   const toast = useUiStore((s) => s.toast);
@@ -48,6 +52,14 @@ export default function SignupPage() {
       .catch(() => {});
   }, [inviteToken, setValue]);
 
+  useEffect(() => {
+    if (isDesktopHandoff && authStatus === 'authed' && !desktopDeepLink) {
+      completeDesktopBrowserAuth()
+        .then((link) => setDesktopDeepLink(link))
+        .catch(() => {});
+    }
+  }, [isDesktopHandoff, authStatus, desktopDeepLink]);
+
   const onSignup = async (values) => {
     try {
       const user = await authService.signup({
@@ -59,11 +71,18 @@ export default function SignupPage() {
       });
       useAuthStore.setState({ user, status: 'authed', mfa: null });
       toast('Account created!', 'success');
+      if (isDesktopHandoff) {
+        const link = await completeDesktopBrowserAuth();
+        setDesktopDeepLink(link);
+        return;
+      }
       navigate('/');
     } catch (e) {
       if (e?.status === 409 && e?.message?.toLowerCase().includes('email')) {
         toast('This email already exists — please sign in', 'error');
-        navigate('/login?email=' + encodeURIComponent(values.email));
+        const qs = new URLSearchParams({ email: values.email });
+        if (isDesktopHandoff) qs.set('desktop_auth', '1');
+        navigate('/login?' + qs.toString());
         return;
       }
       toast(e.message || 'Signup failed', 'error');
@@ -74,6 +93,11 @@ export default function SignupPage() {
     setGoogleLoading(true);
     try {
       await googleLogin(idToken);
+      if (isDesktopHandoff) {
+        const link = await completeDesktopBrowserAuth();
+        setDesktopDeepLink(link);
+        return;
+      }
       navigate('/');
     } catch (e) {
       toast(e.message || 'Google sign-in failed', 'error');
@@ -81,6 +105,23 @@ export default function SignupPage() {
       setGoogleLoading(false);
     }
   };
+
+  if (desktopDeepLink) {
+    return (
+      <div className="space-y-4 py-8 text-center">
+        <h2 className="font-heading text-2xl font-bold text-foreground">Opening Vybe Desktop</h2>
+        <p className="text-xs text-muted-foreground">
+          Account ready! Returning to the Vybe desktop app…
+        </p>
+        <a
+          href={desktopDeepLink}
+          className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm hover:opacity-90"
+        >
+          Open Vybe Desktop App
+        </a>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">
@@ -250,7 +291,12 @@ export default function SignupPage() {
       <div className="pt-1 text-center">
         <p className="text-xs text-muted-foreground">
           Already have an account?{' '}
-          <Link to="/login" className="font-semibold text-foreground hover:underline">Sign In</Link>
+          <Link
+            to={isDesktopHandoff ? '/login?desktop_auth=1' : '/login'}
+            className="font-semibold text-foreground hover:underline"
+          >
+            Sign In
+          </Link>
         </p>
       </div>
     </div>

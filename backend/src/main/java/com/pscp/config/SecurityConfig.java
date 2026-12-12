@@ -72,6 +72,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/resend-verification").permitAll()
                         .requestMatchers("/api/auth/login/mfa").permitAll()
                         .requestMatchers("/api/auth/google").permitAll()
+                        .requestMatchers("/api/auth/desktop-exchange").permitAll()
                         .requestMatchers("/api/meetings/join/**").permitAll()
                         .requestMatchers("/api/meetings/guest-join").permitAll()
                         .requestMatchers("/api/meetings/*/messages", "/api/meetings/*/participants", "/api/meetings/*/leave").permitAll()

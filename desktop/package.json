@@ -17,6 +17,14 @@
   "build": {
     "appId": "cv.callingsystem.vybe",
     "productName": "Vybe",
+    "protocols": [
+      {
+        "name": "Vybe",
+        "schemes": [
+          "vybe"
+        ]
+      }
+    ],
     "directories": {
       "output": "dist"
     },

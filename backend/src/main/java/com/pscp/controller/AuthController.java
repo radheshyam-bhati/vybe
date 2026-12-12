@@ -33,11 +33,14 @@ import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
 import com.google.api.client.http.javanet.NetHttpTransport;
 import com.google.api.client.json.gson.GsonFactory;
 
+import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Tag(name = "Authentication", description = "User signup, login, logout, email verification, password reset")
 @RestController
@@ -46,6 +49,10 @@ public class AuthController {
 
     private static final String SESSION_COOKIE = "__Host-user_session";
     private static final int COOKIE_MAX_AGE_DAYS = 30;
+    private static final SecureRandom DESKTOP_CODE_RANDOM = new SecureRandom();
+
+    private record DesktopAuthEntry(UUID userId, Instant expiresAt) {}
+    private final ConcurrentHashMap<String, DesktopAuthEntry> desktopAuthCodes = new ConcurrentHashMap<>();
 
     private final UserRepository userRepository;
     private final DeviceRepository deviceRepository;
@@ -388,6 +395,70 @@ public class AuthController {
         } catch (Exception e) {
             return ResponseEntity.status(401).body(Map.of("success", false, "message", "Authentication failed: " + e.getMessage()));
         }
+    }
+
+    /**
+     * Issues a short-lived, single-use handoff code for the authenticated browser user
+     * so the Vybe desktop app can complete sign-in via vybe://auth?code=... without
+     * opening Google/signup popups inside Electron.
+     */
+    @PostMapping("/desktop-code")
+    public ResponseEntity<?> createDesktopCode(HttpServletRequest httpRequest) {
+        User user = sessionExtractor.extractUser(httpRequest).orElse(null);
+        if (user == null || !user.isActive()) {
+            return ResponseEntity.status(401).body(Map.of("success", false, "message", "Authentication required."));
+        }
+        Instant now = Instant.now();
+        desktopAuthCodes.entrySet().removeIf(e -> e.getValue().expiresAt().isBefore(now));
+        byte[] bytes = new byte[32];
+        DESKTOP_CODE_RANDOM.nextBytes(bytes);
+        String code = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        desktopAuthCodes.put(code, new DesktopAuthEntry(user.getId(), now.plusSeconds(90)));
+        return ResponseEntity.ok(Map.of("success", true, "data", Map.of("code", code)));
+    }
+
+    /**
+     * Exchanges a single-use desktop handoff code for a real desktop session cookie.
+     */
+    @PostMapping("/desktop-exchange")
+    public ResponseEntity<?> exchangeDesktopCode(
+            @RequestBody Map<String, String> body,
+            HttpServletRequest httpRequest) {
+        String code = body != null ? body.get("code") : null;
+        if (code == null || code.isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Missing desktop auth code."));
+        }
+        DesktopAuthEntry entry = desktopAuthCodes.remove(code.trim());
+        if (entry == null || entry.expiresAt().isBefore(Instant.now())) {
+            return ResponseEntity.status(401).body(Map.of("success", false, "message", "Invalid or expired desktop auth code."));
+        }
+        User user = userRepository.findById(entry.userId()).orElse(null);
+        if (user == null || !user.isActive()) {
+            return ResponseEntity.status(401).body(Map.of("success", false, "message", "Account not found or disabled."));
+        }
+        String ipAddress = httpRequest.getRemoteAddr();
+        String userAgent = httpRequest.getHeader("User-Agent");
+        LoginRequest mockRequest = new LoginRequest();
+        mockRequest.setRememberDevice(true);
+        Device device = findOrCreateDevice(user, mockRequest, httpRequest);
+        String rawToken = sessionService.createSession(user, device, ipAddress, userAgent);
+
+        ResponseCookie cookie = ResponseCookie.from(SESSION_COOKIE, rawToken)
+                .httpOnly(true)
+                .secure(true)
+                .path("/")
+                .maxAge(Duration.ofDays(COOKIE_MAX_AGE_DAYS))
+                .sameSite("Strict")
+                .build();
+
+        securityLogger.log("LOGIN_SUCCESS_DESKTOP_HANDOFF", user.getEmail(), user.getId(),
+                ipAddress, userAgent, "/api/auth/desktop-exchange");
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, cookie.toString())
+                .body(Map.of("success", true, "data", Map.of(
+                        "user", UserDto.fromEntity(user),
+                        "deviceUuid", device.getDeviceUuid())));
     }
 
     private GoogleIdTokenVerifier getGoogleVerifier() {

@@ -45,7 +45,9 @@ function RequireAuth() {
 
 function GuestOnly() {
   const status = useAuthStore((s) => s.status);
-  if (status === 'authed') return <Navigate to="/" replace />;
+  const location = useLocation();
+  const isDesktopHandoff = new URLSearchParams(location.search).get('desktop_auth') === '1';
+  if (status === 'authed' && !isDesktopHandoff) return <Navigate to="/" replace />;
   return <Outlet />;
 }
 

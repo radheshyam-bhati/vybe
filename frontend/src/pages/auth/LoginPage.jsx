@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import {
@@ -15,6 +15,7 @@ import { useAuthStore } from '../../store/authStore.js';
 import { useUiStore } from '../../store/uiStore.js';
 import GoogleButton from '../../components/ui/GoogleButton.jsx';
 import { passkeyService, isPasskeySupported } from '../../services/webauthn.service.js';
+import { completeDesktopBrowserAuth } from '../../utils/desktopAuth.js';
 
 function FieldIcon({ children }) {
   return (
@@ -32,9 +33,13 @@ export default function LoginPage() {
   const [params] = useSearchParams();
   const login = useAuthStore((s) => s.login);
   const googleLogin = useAuthStore((s) => s.googleLogin);
+  const authStatus = useAuthStore((s) => s.status);
   const mfa = useAuthStore((s) => s.mfa);
   const submitMfa = useAuthStore((s) => s.submitMfa);
   const toast = useUiStore((s) => s.toast);
+  const isDesktopHandoff = params.get('desktop_auth') === '1';
+  const isDesktopApp = Boolean(window.vybeDesktop?.isDesktop && window.vybeDesktop?.openExternalAuth);
+  const [desktopDeepLink, setDesktopDeepLink] = useState('');
   const [googleLoading, setGoogleLoading] = useState(false);
   const [passkeyLoading, setPasskeyLoading] = useState(false);
   const [passkeySupported] = useState(isPasskeySupported);
@@ -51,17 +56,48 @@ export default function LoginPage() {
 
   const dest = params.get('next') || '/';
 
+  const finishAuth = async (delayMs = 900) => {
+    if (isDesktopHandoff) {
+      try {
+        const link = await completeDesktopBrowserAuth();
+        setDesktopDeepLink(link);
+        setAuthed(true);
+      } catch (e) {
+        toast(e.message || 'Could not return to Vybe Desktop', 'error');
+      }
+      return;
+    }
+    setAuthed(true);
+    if (delayMs > 0) {
+      setTimeout(() => navigate(dest), delayMs);
+    } else {
+      navigate(dest);
+    }
+  };
+
+  useEffect(() => {
+    if (isDesktopHandoff && authStatus === 'authed' && !desktopDeepLink) {
+      completeDesktopBrowserAuth()
+        .then((link) => {
+          setDesktopDeepLink(link);
+          setAuthed(true);
+        })
+        .catch(() => {});
+    }
+  }, [isDesktopHandoff, authStatus, desktopDeepLink]);
+
   const onLogin = async ({ login: identifier, password }) => {
     setError('');
     try {
       const result = await login(identifier, password);
       if (result?.mfaRequired) return;
-      setAuthed(true);
-      setTimeout(() => navigate(dest), 900);
+      await finishAuth(900);
     } catch (e) {
       if (e?.data?.accountNotFound && identifier?.includes('@')) {
         toast('No account found with this email — redirecting to Sign Up', 'info');
-        navigate('/signup?email=' + encodeURIComponent(identifier));
+        const qs = new URLSearchParams({ email: identifier });
+        if (isDesktopHandoff) qs.set('desktop_auth', '1');
+        navigate('/signup?' + qs.toString());
         return;
       }
       setError(e.message || 'Login failed');
@@ -74,8 +110,7 @@ export default function LoginPage() {
     setPasskeyLoading(true);
     try {
       await useAuthStore.getState().passkeyLogin(() => passkeyService.loginWithPasskey());
-      setAuthed(true);
-      setTimeout(() => navigate(dest), 900);
+      await finishAuth(900);
     } catch (e) {
       if (e?.name === 'NotAllowedError' || e?.name === 'AbortError') {
         setError('Passkey prompt was cancelled.');
@@ -93,7 +128,7 @@ export default function LoginPage() {
     setGoogleLoading(true);
     try {
       await googleLogin(idToken);
-      navigate(dest);
+      await finishAuth(0);
     } catch (e) {
       setError(e.message || 'Google sign-in failed');
       toast(e.message || 'Google sign-in failed', 'error');
@@ -105,8 +140,7 @@ export default function LoginPage() {
   const onMfa = async ({ code }) => {
     try {
       await submitMfa(code.trim(), remember);
-      setAuthed(true);
-      setTimeout(() => navigate('/'), 900);
+      await finishAuth(900);
     } catch (e) {
       toast(e.message || 'Verification failed', 'error');
     }
@@ -222,13 +256,23 @@ export default function LoginPage() {
           </div>
           <div className="font-mono text-xs break-all text-primary">vybe_session_active</div>
         </div>
-        <button
-          onClick={() => navigate(dest)}
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition-all hover:opacity-90"
-        >
-          <span>Enter Vybe Workspace</span>
-          <ArrowRight size={16} />
-        </button>
+        {desktopDeepLink ? (
+          <a
+            href={desktopDeepLink}
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition-all hover:opacity-90"
+          >
+            <span>Open Vybe Desktop App</span>
+            <ArrowRight size={16} />
+          </a>
+        ) : (
+          <button
+            onClick={() => navigate(dest)}
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition-all hover:opacity-90"
+          >
+            <span>Enter Vybe Workspace</span>
+            <ArrowRight size={16} />
+          </button>
+        )}
       </div>
     );
   }
@@ -337,9 +381,24 @@ export default function LoginPage() {
       <div className="pt-2 text-center">
         <p className="text-xs text-muted-foreground">
           Don't have an account?{' '}
-          <Link to="/signup" className="font-semibold text-primary hover:underline">
-            Create an account
-          </Link>
+          {isDesktopApp ? (
+            <button
+              type="button"
+              onClick={() =>
+                window.vybeDesktop.openExternalAuth(`${window.location.origin}/signup?desktop_auth=1`)
+              }
+              className="cursor-pointer font-semibold text-primary hover:underline"
+            >
+              Create an account
+            </button>
+          ) : (
+            <Link
+              to={isDesktopHandoff ? '/signup?desktop_auth=1' : '/signup'}
+              className="font-semibold text-primary hover:underline"
+            >
+              Create an account
+            </Link>
+          )}
         </p>
       </div>
     </div>

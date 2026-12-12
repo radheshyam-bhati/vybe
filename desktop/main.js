@@ -29,6 +29,55 @@ const ALLOWED_EVENT_TYPES = new Set([
 let mainWindow = null;
 let hostValidatorState = null;
 let isQuitting = false;
+let pendingAuthCode = null;
+
+function handleDeepLink(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol === 'vybe:' && parsed.hostname === 'auth') {
+      const code = parsed.searchParams.get('code');
+      if (code) {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          if (mainWindow.isMinimized()) mainWindow.restore();
+          if (!mainWindow.isVisible()) mainWindow.show();
+          mainWindow.focus();
+          mainWindow.webContents.send('vybe:auth-code', code);
+        } else {
+          pendingAuthCode = code;
+        }
+      }
+    }
+  } catch {
+    // ignore malformed deep links
+  }
+}
+
+if (process.defaultApp && process.argv.length >= 2) {
+  app.setAsDefaultProtocolClient('vybe', process.execPath, [path.resolve(process.argv[1])]);
+} else {
+  app.setAsDefaultProtocolClient('vybe');
+}
+
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', (_event, argv) => {
+    const deepUrl = argv.find((a) => typeof a === 'string' && a.startsWith('vybe://'));
+    if (deepUrl) handleDeepLink(deepUrl);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      if (!mainWindow.isVisible()) mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+}
+
+app.on('open-url', (event, url) => {
+  event.preventDefault();
+  handleDeepLink(url);
+});
 
 function b64UrlToBuffer(b64url) {
   const b64 = b64url.replace(/-/g, '+').replace(/_/g, '/');
@@ -179,8 +228,12 @@ function createWindow() {
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    // Open Google OAuth or external auth URLs in the user's default browser
+    if (url.startsWith('https://accounts.google.com/')) {
+      shell.openExternal(`${APP_URL}/login?desktop_auth=1`);
+      return { action: 'deny' };
+    }
     const isAuthPopup =
-      url.startsWith('https://accounts.google.com/') ||
       url.startsWith('https://calling-system.cv/') ||
       url.startsWith('http://localhost:') ||
       url.startsWith('http://127.0.0.1:');
@@ -188,9 +241,9 @@ function createWindow() {
       return {
         action: 'allow',
         overrideBrowserWindowOptions: {
-          width: 520,
-          height: 660,
-          parent: mainWindow,
+          width: 480,
+          height: 620,
+          fullscreenable: false,
           autoHideMenuBar: true,
           webPreferences: {
             contextIsolation: true,
@@ -204,6 +257,13 @@ function createWindow() {
       shell.openExternal(url);
     }
     return { action: 'deny' };
+  });
+
+  mainWindow.webContents.on('did-finish-load', () => {
+    if (pendingAuthCode && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('vybe:auth-code', pendingAuthCode);
+      pendingAuthCode = null;
+    }
   });
 
   mainWindow.loadURL(APP_URL);
@@ -265,6 +325,13 @@ app.whenReady().then(async () => {
       return { ok: false, reason: 'accessibility_permission_required' };
     }
     return { ok: true, validated: true };
+  });
+
+  ipcMain.handle('vybe:open-external-auth', (_event, rawUrl) => {
+    if (typeof rawUrl === 'string' && (rawUrl.startsWith('https://') || rawUrl.startsWith('http://'))) {
+      return shell.openExternal(rawUrl);
+    }
+    return false;
   });
 
   ipcMain.on('vybe:incoming-call', (_event, info) => {
