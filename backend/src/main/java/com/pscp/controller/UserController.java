@@ -292,34 +292,56 @@ public class UserController {
             return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
         }
 
-        if (query == null || query.trim().length() < 2) {
+        String cleanQuery = query == null ? "" : query.trim().replaceFirst("^@+", "");
+        if (cleanQuery.length() < 2) {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Query must be at least 2 characters."));
         }
 
         User currentUser = userOpt.get();
-        var users = userRepository.searchUsers(query.trim());
+        var users = userRepository.searchUsers(cleanQuery);
         var list = users.stream()
                 .filter(u -> !u.getId().equals(currentUser.getId()))
-                .map(u -> {
-                    SearchUserDto dto = new SearchUserDto();
-                    dto.setId(u.getId());
-                    dto.setUsername(u.getUsername());
-                    dto.setDisplayName(u.getDisplayName());
-                    dto.setAvatarUrl(u.getAvatarUrl());
-                    dto.setFriend(friendshipRepository.findByUserIdAndFriendId(currentUser.getId(), u.getId()).isPresent());
-                    dto.setHasPendingRequest(
-                            friendRequestRepository.findBySenderIdAndReceiverId(currentUser.getId(), u.getId())
-                                    .filter(fr -> "PENDING".equals(fr.getStatus()))
-                                    .isPresent() ||
-                            friendRequestRepository.findBySenderIdAndReceiverId(u.getId(), currentUser.getId())
-                                    .filter(fr -> "PENDING".equals(fr.getStatus()))
-                                    .isPresent()
-                    );
-                    return dto;
-                })
+                .limit(25)
+                .map(u -> toSearchUserDto(currentUser, u))
                 .toList();
 
         return ResponseEntity.ok(Map.of("success", true, "data", list));
+    }
+
+    @GetMapping("/users/discover")
+    public ResponseEntity<?> discoverUsers(HttpServletRequest request) {
+        var userOpt = sessionExtractor.extractUser(request);
+        if (userOpt.isEmpty()) {
+            return ResponseEntity.status(401).body(Map.of("success", false, "message", "Not authenticated."));
+        }
+
+        User currentUser = userOpt.get();
+        var users = userRepository.findByIsActiveTrueAndIsSearchableTrue();
+        var list = users.stream()
+                .filter(u -> !u.getId().equals(currentUser.getId()))
+                .limit(25)
+                .map(u -> toSearchUserDto(currentUser, u))
+                .toList();
+
+        return ResponseEntity.ok(Map.of("success", true, "data", list));
+    }
+
+    private SearchUserDto toSearchUserDto(User currentUser, User u) {
+        SearchUserDto dto = new SearchUserDto();
+        dto.setId(u.getId());
+        dto.setUsername(u.getUsername());
+        dto.setDisplayName(u.getDisplayName());
+        dto.setAvatarUrl(u.getAvatarUrl());
+        dto.setFriend(friendshipRepository.findByUserIdAndFriendId(currentUser.getId(), u.getId()).isPresent());
+        dto.setHasPendingRequest(
+                friendRequestRepository.findBySenderIdAndReceiverId(currentUser.getId(), u.getId())
+                        .filter(fr -> "PENDING".equals(fr.getStatus()))
+                        .isPresent() ||
+                friendRequestRepository.findBySenderIdAndReceiverId(u.getId(), currentUser.getId())
+                        .filter(fr -> "PENDING".equals(fr.getStatus()))
+                        .isPresent()
+        );
+        return dto;
     }
 
     /**

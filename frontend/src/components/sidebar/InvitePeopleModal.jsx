@@ -37,6 +37,7 @@ export default function InvitePeopleModal({ onClose, initialTab = 'discover' }) 
   // Search existing Vybe users
   const [query, setQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
+  const [discoverUsers, setDiscoverUsers] = useState([]);
   const [searching, setSearching] = useState(false);
 
   // Email invite / lookup
@@ -69,10 +70,13 @@ export default function InvitePeopleModal({ onClose, initialTab = 'discover' }) 
 
   useEffect(() => {
     loadInvitations();
+    friendService.discover()
+      .then((users) => setDiscoverUsers(Array.isArray(users) ? users : []))
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
-    const q = query.trim();
+    const q = query.trim().replace(/^@+/, '');
     if (q.length < 2) {
       setSearchResults([]);
       return;
@@ -273,22 +277,71 @@ export default function InvitePeopleModal({ onClose, initialTab = 'discover' }) 
                 <div className="flex justify-center py-8">
                   <Spinner />
                 </div>
-              ) : query.trim().length < 2 ? (
-                <div className="rounded-xl border border-dashed border-border bg-secondary/30 py-8 text-center">
-                  <Users size={22} className="mx-auto mb-2 text-muted-foreground" />
-                  <p className="text-xs font-medium text-foreground">Search Vybe directory</p>
-                  <p className="mt-1 text-[11px] text-muted-foreground">
-                    Type at least 2 characters, or switch to{' '}
-                    <button
-                      type="button"
-                      onClick={() => setTab('email')}
-                      className="font-semibold text-primary hover:underline"
-                    >
-                      Invite by Email
-                    </button>{' '}
-                    if they aren&apos;t on Vybe yet.
-                  </p>
-                </div>
+              ) : query.trim().replace(/^@+/, '').length < 2 ? (
+                discoverUsers.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-border bg-secondary/30 py-8 text-center">
+                    <Users size={22} className="mx-auto mb-2 text-muted-foreground" />
+                    <p className="text-xs font-medium text-foreground">Search Vybe directory</p>
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      Type at least 2 characters, or switch to{' '}
+                      <button
+                        type="button"
+                        onClick={() => setTab('email')}
+                        className="font-semibold text-primary hover:underline"
+                      >
+                        Invite by Email
+                      </button>{' '}
+                      if they aren&apos;t on Vybe yet.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                      People on Vybe
+                    </p>
+                    {discoverUsers.map((u) => (
+                      <div
+                        key={u.id}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-border bg-secondary/40 px-3.5 py-2.5"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <Avatar name={u.displayName || u.username} src={u.avatarUrl} size={38} />
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-foreground">
+                              {u.displayName || u.username}
+                            </p>
+                            <p className="truncate text-[11px] text-muted-foreground">@{u.username}</p>
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {u.friend ? (
+                            <span className="rounded-lg bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-500">
+                              Connected
+                            </span>
+                          ) : u.hasPendingRequest ? (
+                            <span className="rounded-lg bg-accent px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
+                              Pending
+                            </span>
+                          ) : (
+                            <Button
+                              variant="secondary"
+                              onClick={() => sendFriendRequest(u.id)}
+                              className="h-8 px-2.5 text-xs"
+                            >
+                              <UserPlus size={13} /> Add
+                            </Button>
+                          )}
+                          <Button
+                            onClick={() => openChat(u.id)}
+                            className="h-8 px-2.5 text-xs"
+                          >
+                            <MessageSquare size={13} /> Chat
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )
               ) : searchResults.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-border bg-secondary/30 py-8 text-center">
                   <p className="text-xs font-semibold text-foreground">No users found for &ldquo;{query}&rdquo;</p>
@@ -323,13 +376,23 @@ export default function InvitePeopleModal({ onClose, initialTab = 'discover' }) 
                         </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
-                        <Button
-                          variant="secondary"
-                          onClick={() => sendFriendRequest(u.id)}
-                          className="h-8 px-2.5 text-xs"
-                        >
-                          <UserPlus size={13} /> Add
-                        </Button>
+                        {u.friend ? (
+                          <span className="rounded-lg bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-500">
+                            Connected
+                          </span>
+                        ) : u.hasPendingRequest ? (
+                          <span className="rounded-lg bg-accent px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
+                            Pending
+                          </span>
+                        ) : (
+                          <Button
+                            variant="secondary"
+                            onClick={() => sendFriendRequest(u.id)}
+                            className="h-8 px-2.5 text-xs"
+                          >
+                            <UserPlus size={13} /> Add
+                          </Button>
+                        )}
                         <Button
                           onClick={() => openChat(u.id)}
                           className="h-8 px-2.5 text-xs"

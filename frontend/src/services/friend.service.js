@@ -17,6 +17,7 @@ export const friendService = {
 
   // User discovery
   search: (query) => apiGet(`/api/users/search?q=${encodeURIComponent(query)}`),
+  discover: () => apiGet('/api/users/discover'),
 
   // Blocks
   listBlocked: () => apiGet('/api/blocks'),

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Search, Info, Phone, Pin, Archive, ArchiveRestore } from 'lucide-react';
+import { Search, Info, Phone, Pin, Archive, ArchiveRestore, MessageSquare, Users } from 'lucide-react';
 import { useConversationStore } from '../../store/conversationStore.js';
 import { useAuthStore } from '../../store/authStore.js';
 import { friendService } from '../../services/friend.service.js';
@@ -11,7 +11,7 @@ import Spinner from '../ui/Spinner.jsx';
 function convName(conv, me) {
   if (conv.name) return conv.name;
   const other = (conv.members || []).find((m) => m.id !== me?.id);
-  return other?.displayName || other?.name || 'Unknown';
+  return other?.displayName || other?.name || (other?.username ? `@${other.username}` : 'Unknown');
 }
 
 function preview(conv) {
@@ -41,6 +41,7 @@ export default function ConversationList({ filter = 'all', showOnlineContacts = 
 
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
+  const [discoverUsers, setDiscoverUsers] = useState([]);
   const [searching, setSearching] = useState(false);
   const [menu, setMenu] = useState(null); // {x, y, conv}
   const [showArchived, setShowArchived] = useState(false);
@@ -49,18 +50,33 @@ export default function ConversationList({ filter = 'all', showOnlineContacts = 
 
   useEffect(() => {
     load();
+    friendService.discover()
+      .then((users) => setDiscoverUsers(Array.isArray(users) ? users : []))
+      .catch(() => {});
   }, [load]);
 
   useEffect(() => {
     clearTimeout(searchTimer.current);
-    if (!query.trim()) {
+    const clean = query.trim().replace(/^@+/, '');
+    if (!clean) {
       setResults([]);
+      return;
+    }
+    if (clean.length < 2) {
+      const lower = clean.toLowerCase();
+      setResults(
+        discoverUsers.filter(
+          (u) =>
+            u.username?.toLowerCase().includes(lower) ||
+            u.displayName?.toLowerCase().includes(lower)
+        )
+      );
       return;
     }
     searchTimer.current = setTimeout(async () => {
       setSearching(true);
       try {
-        const users = await friendService.search(query.trim());
+        const users = await friendService.search(clean);
         setResults(Array.isArray(users) ? users : []);
       } catch {
         setResults([]);
@@ -69,7 +85,7 @@ export default function ConversationList({ filter = 'all', showOnlineContacts = 
       }
     }, 250);
     return () => clearTimeout(searchTimer.current);
-  }, [query]);
+  }, [query, discoverUsers]);
 
   const openConversation = async (conv) => {
     setActive(conv.id);
@@ -152,31 +168,72 @@ export default function ConversationList({ filter = 'all', showOnlineContacts = 
             ) : results.length === 0 ? (
               <p className="py-6 text-center text-xs text-muted-foreground">No users found</p>
             ) : (
-              results.map((u) => (
-                <button
-                  key={u.id}
-                  onClick={() => startDm(u)}
-                  className="flex w-full items-center gap-3 rounded-lg p-2.5 text-left transition-all hover:bg-accent/40"
-                >
-                  <Avatar name={u.displayName} src={u.avatarUrl} size={40} online={u.online} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-medium text-foreground">{u.displayName}</p>
-                    <p className="truncate text-[10px] text-muted-foreground">@{u.username}</p>
-                  </div>
-                </button>
-              ))
+              <div className="space-y-1">
+                {results.map((u) => (
+                  <button
+                    key={u.id}
+                    onClick={() => startDm(u)}
+                    className="group flex w-full items-center gap-3 rounded-xl border border-transparent p-2.5 text-left transition-all hover:border-border hover:bg-accent/50"
+                  >
+                    <Avatar name={u.displayName || u.username} src={u.avatarUrl} size={40} online={u.online} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <p className="truncate text-xs font-semibold text-foreground">
+                          {u.displayName || u.username}
+                        </p>
+                        {u.friend && (
+                          <span className="shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-500">
+                            Friend
+                          </span>
+                        )}
+                      </div>
+                      <p className="truncate text-[11px] text-muted-foreground">@{u.username}</p>
+                    </div>
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-primary px-2.5 py-1 text-[10px] font-semibold text-primary-foreground opacity-90 transition-opacity group-hover:opacity-100">
+                      <MessageSquare size={11} /> Message
+                    </span>
+                  </button>
+                ))}
+              </div>
             )}
           </div>
         ) : loading && conversations.length === 0 ? (
           <div className="flex justify-center py-10"><Spinner /></div>
         ) : visible.length === 0 ? (
-          <p className="px-2 py-10 text-center text-xs text-muted-foreground">
-            {showArchived
-              ? 'No archived conversations.'
-              : filter === 'groups'
-                ? 'No group conversations yet.'
-                : 'No conversations yet. Search above to start chatting.'}
-          </p>
+          <div className="space-y-3 px-1 py-4">
+            <p className="px-2 text-center text-xs text-muted-foreground">
+              {showArchived
+                ? 'No archived conversations.'
+                : filter === 'groups'
+                  ? 'No group conversations yet.'
+                  : 'No conversations yet. Pick someone below or search by @username.'}
+            </p>
+            {!showArchived && filter !== 'groups' && discoverUsers.length > 0 && (
+              <div className="space-y-1 pt-2">
+                <div className="flex items-center gap-1.5 px-2 pb-1 text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
+                  <Users size={11} /> People on Vybe
+                </div>
+                {discoverUsers.slice(0, 8).map((u) => (
+                  <button
+                    key={u.id}
+                    onClick={() => startDm(u)}
+                    className="group flex w-full items-center gap-3 rounded-xl border border-transparent p-2 text-left transition-all hover:border-border hover:bg-accent/50"
+                  >
+                    <Avatar name={u.displayName || u.username} src={u.avatarUrl} size={36} online={u.online} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-semibold text-foreground">
+                        {u.displayName || u.username}
+                      </p>
+                      <p className="truncate text-[11px] text-muted-foreground">@{u.username}</p>
+                    </div>
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border bg-secondary px-2 py-1 text-[10px] font-medium text-foreground group-hover:bg-primary group-hover:text-primary-foreground">
+                      <MessageSquare size={10} /> Chat
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         ) : (
           visible.map((conv) => {
             const isActive = conv.id === activeId;
@@ -216,6 +273,11 @@ export default function ConversationList({ filter = 'all', showOnlineContacts = 
                       <span className={`truncate text-xs ${isActive ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground'}`}>
                         {convName(conv, me)}
                       </span>
+                      {!conv.isGroup && other?.username && (
+                        <span className="truncate font-mono text-[10px] text-muted-foreground/80">
+                          @{other.username}
+                        </span>
+                      )}
                       {conv.meetingId && (
                         <span className="shrink-0 rounded bg-accent px-1.5 py-0.5 text-[9px] font-medium text-muted-foreground">
                           Meeting
