@@ -2,6 +2,7 @@ const crypto = require('node:crypto');
 const {
   app,
   BrowserWindow,
+  Notification,
   desktopCapturer,
   globalShortcut,
   ipcMain,
@@ -10,6 +11,9 @@ const {
   systemPreferences,
 } = require('electron');
 const path = require('node:path');
+
+// Allow incoming call ringtones & WebAudio before user gesture in desktop app
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 const APP_URL = process.env.VYBE_DESKTOP_URL || 'https://calling-system.cv';
 const ALLOWED_EVENT_TYPES = new Set([
@@ -24,6 +28,7 @@ const ALLOWED_EVENT_TYPES = new Set([
 
 let mainWindow = null;
 let hostValidatorState = null;
+let isQuitting = false;
 
 function b64UrlToBuffer(b64url) {
   const b64 = b64url.replace(/-/g, '+').replace(/_/g, '/');
@@ -129,7 +134,33 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      backgroundThrottling: false,
     },
+  });
+
+  // Keep WebSockets, ringing & notifications alive in background when closing window on macOS
+  mainWindow.on('close', (e) => {
+    if (process.platform === 'darwin' && !isQuitting) {
+      e.preventDefault();
+      mainWindow.hide();
+    }
+  });
+
+  // Grant camera, microphone, notifications & screen capture permissions cleanly
+  const allowedPerms = new Set([
+    'media',
+    'audioCapture',
+    'videoCapture',
+    'notifications',
+    'display-capture',
+    'clipboard-read',
+    'clipboard-sanitized-write',
+  ]);
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
+    callback(allowedPerms.has(permission));
+  });
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) => {
+    return allowedPerms.has(permission);
   });
 
   // Enable getDisplayMedia screen + system audio picker on desktop
@@ -177,7 +208,11 @@ function createWindow() {
   mainWindow.loadURL(APP_URL);
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  if (process.platform === 'darwin') {
+    await systemPreferences.askForMediaAccess('microphone').catch(() => {});
+    await systemPreferences.askForMediaAccess('camera').catch(() => {});
+  }
   createWindow();
 
   // Global OS-level kill switch hotkey (works even if renderer UI is hung)
@@ -231,9 +266,43 @@ app.whenReady().then(() => {
     return { ok: true, validated: true };
   });
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  ipcMain.on('vybe:incoming-call', (_event, info) => {
+    if (process.platform === 'darwin' && app.dock) {
+      app.dock.bounce('critical');
+    }
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      if (!mainWindow.isVisible()) mainWindow.show();
+      mainWindow.focus();
+    }
+    if (Notification.isSupported()) {
+      const n = new Notification({
+        title: `Incoming ${info?.callType === 'video' ? 'Video' : 'Voice'} Call`,
+        body: `${info?.fromName || 'Someone'} is calling you on Vybe`,
+        urgency: 'critical',
+      });
+      n.on('click', () => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.show();
+          mainWindow.focus();
+        }
+      });
+      n.show();
+    }
   });
+
+  app.on('activate', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.show();
+      mainWindow.focus();
+    } else if (BrowserWindow.getAllWindows().length === 0) {
+      createWindow();
+    }
+  });
+});
+
+app.on('before-quit', () => {
+  isQuitting = true;
 });
 
 app.on('will-quit', () => {

@@ -12,4 +12,5 @@ contextBridge.exposeInMainWorld('vybeDesktop', {
     ipcRenderer.on('rc:kill-switch', listener);
     return () => ipcRenderer.removeListener('rc:kill-switch', listener);
   },
+  notifyIncomingCall: (info) => ipcRenderer.send('vybe:incoming-call', info),
 });

@@ -19,9 +19,15 @@ export default function IncomingCallModal() {
   const toast = useUiStore((s) => s.toast);
   const [busy, setBusy] = useState(false);
 
-  // Ring tone via WebAudio (no asset needed)
+  // Ring tone via WebAudio + native desktop Dock/Notification alert
   useEffect(() => {
     if (!incoming) return;
+    if (typeof window !== 'undefined' && window.vybeDesktop?.notifyIncomingCall) {
+      window.vybeDesktop.notifyIncomingCall({
+        fromName: incoming.fromName,
+        callType: incoming.callType || (incoming.withVideo ? 'video' : 'audio'),
+      });
+    }
     let ctx;
     let interval;
     try {
