@@ -32,11 +32,17 @@ public class TurnController {
         ));
 
         if (turnUrl != null && !turnUrl.isBlank()) {
-            Map<String, Object> turnServer = new LinkedHashMap<>();
-            turnServer.put("urls", new String[]{turnUrl});
-            turnServer.put("username", turnUsername);
-            turnServer.put("credential", turnCredential);
-            iceServers.add(turnServer);
+            String[] urls = Arrays.stream(turnUrl.split(","))
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty())
+                    .toArray(String[]::new);
+            if (urls.length > 0) {
+                Map<String, Object> turnServer = new LinkedHashMap<>();
+                turnServer.put("urls", urls);
+                turnServer.put("username", turnUsername);
+                turnServer.put("credential", turnCredential);
+                iceServers.add(turnServer);
+            }
         }
 
         return ResponseEntity.ok(Map.of("iceServers", iceServers));
