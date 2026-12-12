@@ -147,6 +147,27 @@ function createWindow() {
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    const isAuthPopup =
+      url.startsWith('https://accounts.google.com/') ||
+      url.startsWith('https://calling-system.cv/') ||
+      url.startsWith('http://localhost:') ||
+      url.startsWith('http://127.0.0.1:');
+    if (isAuthPopup) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          width: 520,
+          height: 660,
+          parent: mainWindow,
+          autoHideMenuBar: true,
+          webPreferences: {
+            contextIsolation: true,
+            nodeIntegration: false,
+            sandbox: true,
+          },
+        },
+      };
+    }
     if (url.startsWith('https://') || url.startsWith('http://')) {
       shell.openExternal(url);
     }
