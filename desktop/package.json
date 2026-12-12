@@ -23,9 +23,13 @@
     "files": [
       "main.js",
       "preload.js",
-      "entitlements.mac.plist"
+      "entitlements.mac.plist",
+      "build/icon.png",
+      "build/icon.icns",
+      "build/icon.ico"
     ],
     "mac": {
+      "icon": "build/icon.icns",
       "category": "public.app-category.social-networking",
       "target": [
         {
@@ -51,7 +55,15 @@
       "format": "UDZO"
     },
     "win": {
-      "target": "nsis"
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
     }
   }
 }

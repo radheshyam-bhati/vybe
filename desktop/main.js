@@ -127,6 +127,7 @@ function createWindow() {
     minWidth: 960,
     minHeight: 640,
     title: 'Vybe',
+    icon: path.join(__dirname, 'build', 'icon.png'),
     backgroundColor: '#050505',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     webPreferences: {
