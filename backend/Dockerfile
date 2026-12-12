@@ -72,6 +72,5 @@ HEALTHCHECK --interval=15s --timeout=5s --retries=3 \
 
 EXPOSE 8080
 
-# Spring Boot auto-reads SPRING_PROFILES_ACTIVE from the environment (set by docker-compose)
-# No need to pass it via command-line — this keeps the exec form working correctly
-ENTRYPOINT ["java", "-jar", "app.jar"]
+# Tune JVM for 512MB / low-CPU containers (fast startup, bounded RSS, prevents Render port-scan timeout)
+ENTRYPOINT ["java", "-XX:+UseSerialGC", "-Xss512k", "-Xmx320m", "-XX:MaxMetaspaceSize=128m", "-XX:TieredStopAtLevel=1", "-Djava.security.egd=file:/dev/./urandom", "-jar", "app.jar"]
