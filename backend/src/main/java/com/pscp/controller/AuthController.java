@@ -11,6 +11,7 @@ import com.pscp.repository.EmailVerificationTokenRepository;
 import com.pscp.repository.PasswordResetTokenRepository;
 import com.pscp.repository.UserRepository;
 import com.pscp.service.AuthSecurityService;
+import com.pscp.service.DesktopAuthCodeService;
 import com.pscp.service.InvitationService;
 import com.pscp.service.LoginService;
 import com.pscp.service.MfaService;
@@ -33,14 +34,11 @@ import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
 import com.google.api.client.http.javanet.NetHttpTransport;
 import com.google.api.client.json.gson.GsonFactory;
 
-import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Base64;
 import java.util.Collections;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Tag(name = "Authentication", description = "User signup, login, logout, email verification, password reset")
 @RestController
@@ -49,10 +47,16 @@ public class AuthController {
 
     private static final String SESSION_COOKIE = "__Host-user_session";
     private static final int COOKIE_MAX_AGE_DAYS = 30;
-    private static final SecureRandom DESKTOP_CODE_RANDOM = new SecureRandom();
 
-    private record DesktopAuthEntry(UUID userId, Instant expiresAt) {}
-    private final ConcurrentHashMap<String, DesktopAuthEntry> desktopAuthCodes = new ConcurrentHashMap<>();
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private DesktopAuthCodeService desktopAuthCodeService;
+
+    private DesktopAuthCodeService getDesktopAuthCodeService() {
+        if (desktopAuthCodeService == null) {
+            desktopAuthCodeService = new DesktopAuthCodeService();
+        }
+        return desktopAuthCodeService;
+    }
 
     private final UserRepository userRepository;
     private final DeviceRepository deviceRepository;
@@ -398,6 +402,25 @@ public class AuthController {
     }
 
     /**
+     * Starts Google OAuth2 directly in the user's default browser for the desktop app.
+     * Sets a short-lived cookie so OAuth2SuccessHandler returns a vybe:// handoff code.
+     */
+    @GetMapping("/google/desktop")
+    public ResponseEntity<Void> startDesktopGoogleOAuth() {
+        ResponseCookie flag = ResponseCookie.from("vybe_desktop_oauth", "1")
+                .httpOnly(true)
+                .secure(true)
+                .path("/")
+                .maxAge(Duration.ofMinutes(5))
+                .sameSite("Lax")
+                .build();
+        return ResponseEntity.status(302)
+                .header(HttpHeaders.SET_COOKIE, flag.toString())
+                .header(HttpHeaders.LOCATION, "/oauth2/authorization/google")
+                .build();
+    }
+
+    /**
      * Issues a short-lived, single-use handoff code for the authenticated browser user
      * so the Vybe desktop app can complete sign-in via vybe://auth?code=... without
      * opening Google/signup popups inside Electron.
@@ -408,12 +431,7 @@ public class AuthController {
         if (user == null || !user.isActive()) {
             return ResponseEntity.status(401).body(Map.of("success", false, "message", "Authentication required."));
         }
-        Instant now = Instant.now();
-        desktopAuthCodes.entrySet().removeIf(e -> e.getValue().expiresAt().isBefore(now));
-        byte[] bytes = new byte[32];
-        DESKTOP_CODE_RANDOM.nextBytes(bytes);
-        String code = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        desktopAuthCodes.put(code, new DesktopAuthEntry(user.getId(), now.plusSeconds(90)));
+        String code = getDesktopAuthCodeService().createCode(user.getId());
         return ResponseEntity.ok(Map.of("success", true, "data", Map.of("code", code)));
     }
 
@@ -428,11 +446,11 @@ public class AuthController {
         if (code == null || code.isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Missing desktop auth code."));
         }
-        DesktopAuthEntry entry = desktopAuthCodes.remove(code.trim());
-        if (entry == null || entry.expiresAt().isBefore(Instant.now())) {
+        UUID userId = getDesktopAuthCodeService().consumeCode(code).orElse(null);
+        if (userId == null) {
             return ResponseEntity.status(401).body(Map.of("success", false, "message", "Invalid or expired desktop auth code."));
         }
-        User user = userRepository.findById(entry.userId()).orElse(null);
+        User user = userRepository.findById(userId).orElse(null);
         if (user == null || !user.isActive()) {
             return ResponseEntity.status(401).body(Map.of("success", false, "message", "Account not found or disabled."));
         }

@@ -4,6 +4,7 @@ import com.pscp.entity.Device;
 import com.pscp.entity.User;
 import com.pscp.repository.DeviceRepository;
 import com.pscp.repository.UserRepository;
+import com.pscp.service.DesktopAuthCodeService;
 import com.pscp.service.SecurityLogger;
 import com.pscp.service.SessionService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -31,15 +32,18 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
     private final DeviceRepository deviceRepository;
     private final SessionService sessionService;
     private final SecurityLogger securityLogger;
+    private final DesktopAuthCodeService desktopAuthCodeService;
 
     public OAuth2SuccessHandler(UserRepository userRepository,
                                 DeviceRepository deviceRepository,
                                 SessionService sessionService,
-                                SecurityLogger securityLogger) {
+                                SecurityLogger securityLogger,
+                                DesktopAuthCodeService desktopAuthCodeService) {
         this.userRepository = userRepository;
         this.deviceRepository = deviceRepository;
         this.sessionService = sessionService;
         this.securityLogger = securityLogger;
+        this.desktopAuthCodeService = desktopAuthCodeService;
     }
 
     @Override
@@ -116,6 +120,30 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
 
         securityLogger.log("LOGIN_SUCCESS_" + provider.toUpperCase(), user.getEmail(), user.getId(),
                 ipAddress, userAgent, "/oauth2/" + provider);
+
+        boolean isDesktopOAuth = false;
+        if (request.getCookies() != null) {
+            for (var c : request.getCookies()) {
+                if ("vybe_desktop_oauth".equals(c.getName()) && "1".equals(c.getValue())) {
+                    isDesktopOAuth = true;
+                    break;
+                }
+            }
+        }
+        if (isDesktopOAuth) {
+            ResponseCookie clearCookie = ResponseCookie.from("vybe_desktop_oauth", "")
+                    .httpOnly(true)
+                    .secure(true)
+                    .path("/")
+                    .maxAge(0)
+                    .sameSite("Lax")
+                    .build();
+            response.addHeader(HttpHeaders.SET_COOKIE, clearCookie.toString());
+            String desktopCode = desktopAuthCodeService.createCode(user.getId());
+            response.sendRedirect("/login?desktop_auth=1&desktop_code=" +
+                    java.net.URLEncoder.encode(desktopCode, java.nio.charset.StandardCharsets.UTF_8));
+            return;
+        }
 
         response.sendRedirect("/");
     }

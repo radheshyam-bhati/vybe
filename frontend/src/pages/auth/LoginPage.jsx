@@ -38,6 +38,7 @@ export default function LoginPage() {
   const submitMfa = useAuthStore((s) => s.submitMfa);
   const toast = useUiStore((s) => s.toast);
   const isDesktopHandoff = params.get('desktop_auth') === '1';
+  const desktopCodeParam = params.get('desktop_code') || '';
   const [desktopDeepLink, setDesktopDeepLink] = useState('');
   const [googleLoading, setGoogleLoading] = useState(false);
   const [passkeyLoading, setPasskeyLoading] = useState(false);
@@ -75,6 +76,13 @@ export default function LoginPage() {
   };
 
   useEffect(() => {
+    if (desktopCodeParam && !desktopDeepLink) {
+      const link = `vybe://auth?code=${encodeURIComponent(desktopCodeParam)}`;
+      setDesktopDeepLink(link);
+      setAuthed(true);
+      window.location.href = link;
+      return;
+    }
     if (isDesktopHandoff && authStatus === 'authed' && !desktopDeepLink) {
       completeDesktopBrowserAuth()
         .then((link) => {
@@ -83,7 +91,7 @@ export default function LoginPage() {
         })
         .catch(() => {});
     }
-  }, [isDesktopHandoff, authStatus, desktopDeepLink]);
+  }, [desktopCodeParam, isDesktopHandoff, authStatus, desktopDeepLink]);
 
   const onLogin = async ({ login: identifier, password }) => {
     setError('');
